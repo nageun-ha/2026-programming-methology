@@ -56,7 +56,10 @@ class ExerciseResultRecorderTest {
             )
 
             val failure = runCatching { recorder.save(record) }.exceptionOrNull()
-            assertTrue(failure is SQLiteConstraintException)
+            assertTrue(
+                "Expected SQLiteConstraintException, got ${failure ?: "no exception"}",
+                failure is SQLiteConstraintException,
+            )
             assertEquals(emptyList<ExerciseRecord>(), repository.recordsBetween(date, date))
 
             sqlite.execSQL("DROP TRIGGER fail_exercise_record_insert")
