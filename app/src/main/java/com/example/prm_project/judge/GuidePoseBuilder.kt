@@ -36,14 +36,16 @@ fun boneDirections(frame: PoseFrame): Map<Bone, Float> {
     }.toMap()
 }
 
-/** 뼈 길이(픽셀). 잴 수 없으면 반대쪽 같은 뼈 길이로 대신하고, 그것도 없으면 뺀다. */
-internal fun boneLengths(frame: PoseFrame): Map<Bone, Float> {
-    val px = frame.toPx()
-    val measured = Bone.entries.mapNotNull { bone ->
-        val d = (px.at(bone.to) ?: return@mapNotNull null) - (px.at(bone.from) ?: return@mapNotNull null)
-        bone to hypot(d.x, d.y).toFloat()
-    }.toMap()
-    return Bone.entries.mapNotNull { bone -> (measured[bone] ?: measured[bone.mirror])?.let { bone to it } }.toMap()
+/** 이번 프레임에서 실제로 잰 뼈 길이(픽셀). */
+private fun measuredLengths(px: Map<Joint, Px>): Map<Bone, Float> = Bone.entries.mapNotNull { bone ->
+    val d = (px.at(bone.to) ?: return@mapNotNull null) - (px.at(bone.from) ?: return@mapNotNull null)
+    bone to hypot(d.x, d.y).toFloat()
+}.toMap()
+
+/** 뼈 길이(픽셀). 잴 수 없으면 [previous](직전에 잰 같은 뼈) → 반대쪽 같은 뼈 순으로 대신하고, 모두 없으면 뺀다. */
+internal fun boneLengths(frame: PoseFrame, previous: Map<Bone, Float> = emptyMap()): Map<Bone, Float> {
+    val measured = measuredLengths(frame.toPx())
+    return Bone.entries.mapNotNull { bone -> (measured[bone] ?: previous[bone] ?: measured[bone.mirror])?.let { bone to it } }.toMap()
 }
 
 /**
@@ -55,11 +57,12 @@ internal fun boneLengths(frame: PoseFrame): Map<Bone, Float> {
  *
  * @return 엉덩이가 하나라도 없으면 null이다.
  */
-fun buildGuidePose(directions: Map<Bone, Float>, frame: PoseFrame): GuidePose? {
+fun buildGuidePose(directions: Map<Bone, Float>, frame: PoseFrame): GuidePose? = guidePose(directions, frame, boneLengths(frame))
+
+private fun guidePose(directions: Map<Bone, Float>, frame: PoseFrame, lengths: Map<Bone, Float>): GuidePose? {
     val px = frame.toPx()
     val hips = Bone.TORSO.from
     val hipCenter = px.at(hips) ?: return null
-    val lengths = boneLengths(frame)
     val guide = hips.associateWith { px.getValue(it) }.toMutableMap()
 
     val shoulderCenter = px.at(Bone.TORSO.to)
@@ -72,6 +75,24 @@ fun buildGuidePose(directions: Map<Bone, Float>, frame: PoseFrame): GuidePose? {
         guide[bone.to.single()] = end
     }
     return GuidePose(guide.mapValues { (_, p) -> GuidePoint((p.x / frame.imageWidth).toFloat(), (p.y / frame.imageHeight).toFloat()) })
+}
+
+/**
+ * 직전 프레임 값을 기억하는 [buildGuidePose]. 이번 프레임에서 잴 수 없는 뼈 길이는 직전에 잰 같은 뼈 길이로 대신한다.
+ *
+ * - 기억에는 실제로 잰 값만 넣는다. 대신한 값은 넣지 않는다.
+ * - 오래된 값도 버리지 않으므로 세션을 새로 시작하면 [reset]을 부른다.
+ */
+class GuidePoseBuilder {
+    private val lastLengths = mutableMapOf<Bone, Float>()
+
+    fun build(directions: Map<Bone, Float>, frame: PoseFrame): GuidePose? {
+        val lengths = boneLengths(frame, lastLengths)
+        lastLengths += measuredLengths(frame.toPx())
+        return guidePose(directions, frame, lengths)
+    }
+
+    fun reset() = lastLengths.clear()
 }
 
 /** [start]에서 [degrees] 방향으로 [length]만큼 간 위치. 방향이나 길이가 없으면 null이다. */

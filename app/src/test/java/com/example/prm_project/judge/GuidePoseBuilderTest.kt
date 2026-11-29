@@ -112,6 +112,37 @@ class GuidePoseBuilderTest {
         assertEquals(Joint.entries.toSet() - Joint.LEFT_WRIST, guide.points.keys)
     }
 
+    @Test
+    fun `팔꿈치가 안 잡히면 직전 프레임에서 잰 길이로 가이드 팔을 만든다`() {
+        val builder = GuidePoseBuilder()
+        builder.build(raisedArm, person())
+
+        val lengths = boneLengths(builder.build(raisedArm, person(missing = setOf(Joint.LEFT_ELBOW)))!!.toFrame())
+
+        assertEquals(boneLengths(person()).getValue(Bone.LEFT_UPPER_ARM), lengths.getValue(Bone.LEFT_UPPER_ARM), EPS_PX)
+        assertEquals(boneLengths(person()).getValue(Bone.LEFT_FOREARM), lengths.getValue(Bone.LEFT_FOREARM), EPS_PX)
+    }
+
+    @Test
+    fun `직전 값도 반대쪽 값도 없으면 그 뼈와 아래 관절을 뺀다`() {
+        val elbows = setOf(Joint.LEFT_ELBOW, Joint.RIGHT_ELBOW)
+
+        val guide = GuidePoseBuilder().build(raisedArm, person(missing = elbows))!!
+
+        assertEquals(Joint.entries.toSet() - elbows - Joint.LEFT_WRIST - Joint.RIGHT_WRIST, guide.points.keys)
+    }
+
+    @Test
+    fun `직전 길이로 대신해도 비정사각 이미지에서 뼈 방향이 입력과 같다`() {
+        val builder = GuidePoseBuilder()
+        builder.build(raisedArm, person())
+
+        val guide = builder.build(raisedArm, person(missing = setOf(Joint.LEFT_ELBOW)))!!
+
+        assertEquals(Joint.entries.toSet(), guide.points.keys)
+        boneDirections(guide.toFrame()).forEach { (bone, deg) -> assertEquals(raisedArm.getValue(bone), deg, EPS_DEG) }
+    }
+
     private companion object {
         const val W = 480
         const val H = 640
