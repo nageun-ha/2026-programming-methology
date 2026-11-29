@@ -114,6 +114,7 @@ class RealExerciseSession(
         val result = candidates.map { judge(it, target, beat, beatTimeMs) }.minBy { it.grade.ordinal }
         val context = currentCoroutineContext()
         synchronized(gradeCounts) {
+            // stop()이 취소한 판정은 락을 늦게 얻더라도 집계에 넣지 않는다.
             context.ensureActive()
             gradeCounts[result.grade.ordinal]++
             if (result.recognitionFailed) softwareFailCount++
