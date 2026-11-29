@@ -143,6 +143,30 @@ class GuidePoseBuilderTest {
         boneDirections(guide.toFrame()).forEach { (bone, deg) -> assertEquals(raisedArm.getValue(bone), deg, EPS_DEG) }
     }
 
+    @Test
+    fun `어깨가 하나만 잡혀도 직전 어깨 폭으로 가이드 어깨와 팔을 만든다`() {
+        val frame = person(missing = setOf(Joint.LEFT_SHOULDER))
+        val builder = GuidePoseBuilder()
+        builder.build(boneDirections(person()), person())
+
+        val guide = builder.build(boneDirections(person()), frame)!!
+
+        assertEquals(Joint.entries.toSet(), guide.points.keys)
+        for ((joint, landmark) in person().landmarks) {
+            assertEquals(landmark.x, guide.points.getValue(joint).x, EPS)
+            assertEquals(landmark.y, guide.points.getValue(joint).y, EPS)
+        }
+    }
+
+    @Test
+    fun `기억 없이 어깨가 하나만 잡히면 어깨 위쪽을 뺀다`() {
+        val guide = buildGuidePose(raisedArm, person(missing = setOf(Joint.LEFT_SHOULDER)))!!
+
+        val upper = setOf(Joint.NOSE, Joint.LEFT_SHOULDER, Joint.RIGHT_SHOULDER) +
+            setOf(Joint.LEFT_ELBOW, Joint.RIGHT_ELBOW, Joint.LEFT_WRIST, Joint.RIGHT_WRIST)
+        assertEquals(Joint.entries.toSet() - upper, guide.points.keys)
+    }
+
     private companion object {
         const val W = 480
         const val H = 640
