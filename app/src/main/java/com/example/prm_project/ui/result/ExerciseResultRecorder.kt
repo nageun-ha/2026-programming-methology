@@ -7,7 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** 운동 한 번에 하나씩 만들어 완료 콜백에서 호출한다. 저장 실패 시 같은 기록으로 재시도한다. */
+/** 운동마다 하나씩 쓴다. 저장 예외는 호출자에게 전파되며, 같은 인스턴스와 기록으로 재시도할 수 있다. */
 class ExerciseResultRecorder(private val repository: RecordRepository) {
     private val mutex = Mutex()
     private var saved = false
