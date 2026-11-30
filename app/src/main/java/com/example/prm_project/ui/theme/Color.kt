@@ -12,6 +12,8 @@ val LightPrimary = Color(0xFFFF453A)
 val LightText = Color(0xFF1D1D1F)
 val LightRestLane = Color(0xFFECEFF3)
 val LightRestText = Color(0xFF48484A)
+val LightPerfect = Color(0xFF30D158)
+val LightGreat = Color(0xFF0A84FF)
 
 // 다크
 val DarkBackground = Color(0xFF000000)
@@ -21,6 +23,9 @@ val DarkPrimary = Color(0xFFB8FF00)
 val DarkText = Color(0xFFFFFFFF)
 val DarkRestLane = Color(0xFF1C1C1E)
 val DarkRestText = Color(0xFF8E8E93)
+val DarkPerfect = Color(0xFFB8FF00)
+val DarkGreat = Color(0xFF32D7FF)
 
-// 공통: MISS 등급과 관절 이탈 비네트
+// 공통: BAD·MISS 등급과 관절 이탈 비네트
+val GradeBad = Color(0xFFFF9F0A)
 val WarningRed = Color(0xFFFA2D48)

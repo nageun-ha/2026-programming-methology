@@ -11,13 +11,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-// surfaceVariant는 휴식(REST) 레인, outline은 카드의 1dp 보더로 쓴다.
+// surfaceVariant·secondaryContainer는 휴식(REST)·보조 표면, outline·outlineVariant는 카드·구분선 1dp 보더로 쓴다.
 private val DarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
     onPrimary = Color.Black,
+    primaryContainer = DarkPrimary,
+    onPrimaryContainer = Color.Black,
+    secondary = DarkRestText,
+    onSecondary = Color.Black,
+    secondaryContainer = DarkRestLane,
+    onSecondaryContainer = DarkText,
+    tertiary = DarkGreat,
+    onTertiary = Color.Black,
+    tertiaryContainer = DarkRestLane,
+    onTertiaryContainer = DarkText,
     background = DarkBackground,
     onBackground = DarkText,
     surface = DarkSurface,
+    surfaceBright = DarkRestLane,
+    surfaceDim = DarkBackground,
     surfaceContainerLowest = DarkSurface,
     surfaceContainerLow = DarkSurface,
     surfaceContainer = DarkSurface,
@@ -26,16 +38,33 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = DarkText,
     surfaceVariant = DarkRestLane,
     onSurfaceVariant = DarkRestText,
+    inverseSurface = LightSurface,
+    inverseOnSurface = LightText,
+    inversePrimary = LightPrimary,
     outline = DarkBorder,
+    outlineVariant = DarkBorder,
     error = WarningRed,
+    onError = Color.White,
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = LightPrimary,
     onPrimary = Color.White,
+    primaryContainer = LightPrimary,
+    onPrimaryContainer = Color.White,
+    secondary = LightRestText,
+    onSecondary = Color.White,
+    secondaryContainer = LightRestLane,
+    onSecondaryContainer = LightText,
+    tertiary = LightGreat,
+    onTertiary = Color.White,
+    tertiaryContainer = LightRestLane,
+    onTertiaryContainer = LightText,
     background = LightBackground,
     onBackground = LightText,
     surface = LightSurface,
+    surfaceBright = LightSurface,
+    surfaceDim = LightRestLane,
     surfaceContainerLowest = LightSurface,
     surfaceContainerLow = LightSurface,
     surfaceContainer = LightSurface,
@@ -44,8 +73,13 @@ private val LightColorScheme = lightColorScheme(
     onSurface = LightText,
     surfaceVariant = LightRestLane,
     onSurfaceVariant = LightRestText,
+    inverseSurface = DarkSurface,
+    inverseOnSurface = DarkText,
+    inversePrimary = DarkPrimary,
     outline = LightBorder,
+    outlineVariant = LightBorder,
     error = WarningRed,
+    onError = Color.White,
 )
 
 @Composable
