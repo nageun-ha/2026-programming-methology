@@ -1,11 +1,11 @@
 package com.example.prm_project.ui.exercise
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.prm_project.judge.ExerciseSession
-import com.example.prm_project.judge.FakeExerciseSession
 import com.example.prm_project.model.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -33,8 +33,13 @@ class ExerciseViewModel(
         }
     }
 
-    fun start() = session.start()
+    @Synchronized
+    fun start() {
+        if (stopped) return
+        session.start()
+    }
 
+    @Synchronized
     fun finish() {
         if (stopped) return
         stopped = true
@@ -42,12 +47,11 @@ class ExerciseViewModel(
     }
 
     companion object {
-        val FakeFactory = viewModelFactory {
-            initializer {
-                ExerciseViewModel(FakeExerciseSession.DEFAULT_CHART) { scope, chart ->
-                    FakeExerciseSession(scope, chart = chart)
-                }
-            }
+        fun factory(
+            chart: Chart,
+            createSession: (CoroutineScope, Chart) -> ExerciseSession,
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer { ExerciseViewModel(chart, createSession) }
         }
     }
 }
