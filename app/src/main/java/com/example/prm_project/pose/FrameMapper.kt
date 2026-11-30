@@ -7,7 +7,8 @@ import com.example.prm_project.model.Landmark
  * 포즈 라이브러리가 낸 점 하나.
  *
  * @property index BlazePose 33점 번호. ML Kit `PoseLandmark` 상수와 MediaPipe 랜드마크 순서가 같다.
- * @property x 카메라 버퍼(회전 전) 기준 픽셀
+ * @property x 카메라 버퍼(회전 전) 기준 가로 픽셀
+ * @property y 카메라 버퍼(회전 전) 기준 세로 픽셀. MediaPipe처럼 0~1 좌표를 주는 라이브러리는 버퍼 너비·높이를 곱해 넣는다.
  * @property likelihood 화면 안에 보일 확률(ML Kit `inFrameLikelihood`, MediaPipe `min(presence, visibility)`)
  */
 data class RawLandmark(val index: Int, val x: Float, val y: Float, val likelihood: Float)
@@ -38,6 +39,11 @@ class FrameMapper(
     private val rotationDegrees: Int,
     private val mirror: Boolean,
 ) {
+    init {
+        require(rotationDegrees in setOf(0, 90, 180, 270)) { "rotationDegrees must be 0/90/180/270: $rotationDegrees" }
+        require(bufferWidth > 0 && bufferHeight > 0) { "buffer size must be positive: ${bufferWidth}x$bufferHeight" }
+    }
+
     private val sideways = rotationDegrees % 180 != 0
 
     /** 회전 후 이미지 크기. [com.example.prm_project.model.PoseFrame.imageWidth]에 넣는다. */
@@ -52,7 +58,7 @@ class FrameMapper(
             90 -> 1 - v to u
             180 -> 1 - u to 1 - v
             270 -> v to 1 - u
-            else -> u to v
+            else -> u to v // 0
         }
         joint to Landmark(if (mirror) 1 - x else x, y, point.likelihood)
     }.toMap()
