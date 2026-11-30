@@ -2,6 +2,7 @@ package com.example.prm_project.pose
 
 import android.os.SystemClock
 import com.example.prm_project.model.DetectionState
+import com.example.prm_project.model.EdgeWarning
 import com.example.prm_project.model.Joint
 import com.example.prm_project.model.Landmark
 import com.example.prm_project.model.PoseFrame
@@ -19,9 +20,10 @@ import kotlinx.coroutines.flow.flow
  * |---|---|---|
  * | 0~2 | 서 있기 | DETECTED |
  * | 2~4 | 오른손 들기 | DETECTED |
- * | 4~5 | 화면 밖 (관절 없음) | USER_CAUSED_LOSS |
- * | 5~5.3 | 서 있기 좌표 유지 | SOFTWARE_LOSS |
+ * | 4~4.3 | 오른손 들기 좌표 유지 | SOFTWARE_LOSS |
+ * | 4.3~5.3 | 화면 밖 (모든 관절 [PoseFrame.outOfFrame], 오른쪽 [PoseFrame.edge] = 1) | USER_CAUSED_LOSS |
  *
+ * 수집 쪽이 한 프레임 간격보다 늦으면 실제 카메라처럼 밀린 프레임을 건너뛴다.
  * [frames]는 cold flow라 수집할 때마다 시나리오 처음부터 시작한다.
  * [PoseFrame.timestampMs]는 실제 카메라와 같은 [SystemClock.elapsedRealtime] 기준이다. 테스트는 [clock]을 바꿔 넣는다.
  */
@@ -30,12 +32,16 @@ class FakePoseSource(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) : PoseSource {
 
+    init {
+        require(fps > 0) { "fps must be positive: $fps" }
+    }
+
     override val frames: Flow<PoseFrame> = flow {
         val startMs = clock()
         var index = 0L
         while (true) {
-            val t = index * 1000 / fps
-            emit(frameAt(t, startMs))
+            index = maxOf(index, (clock() - startMs) * fps / 1000) // 늦었으면 놓친 프레임은 건너뛴다
+            emit(frameAt(index * 1000 / fps, startMs))
             index++
             delay(startMs + index * 1000 / fps - clock()) // 목표 시각까지 남은 시간만 기다려 늦어짐이 쌓이지 않는다
         }
@@ -43,14 +49,25 @@ class FakePoseSource(
 
     /** 시나리오 시작 후 [elapsedMs]일 때의 프레임. */
     internal fun frameAt(elapsedMs: Long, startMs: Long = 0): PoseFrame {
-        val (landmarks, detection) = when (elapsedMs % CYCLE_MS) {
-            in 0L until 2000L -> STANDING to DetectionState.DETECTED
-            in 2000L until 4000L -> RIGHT_HAND_UP to DetectionState.DETECTED
-            in 4000L until 5000L -> emptyMap<Joint, Landmark>() to DetectionState.USER_CAUSED_LOSS
-            else -> STANDING to DetectionState.SOFTWARE_LOSS
+        val timestampMs = startMs + elapsedMs
+        return when (elapsedMs % CYCLE_MS) {
+            in 0L until 2000L -> frame(STANDING, timestampMs, DetectionState.DETECTED)
+            in 2000L until 4000L -> frame(RIGHT_HAND_UP, timestampMs, DetectionState.DETECTED)
+            in 4000L until 4300L -> frame(RIGHT_HAND_UP, timestampMs, DetectionState.SOFTWARE_LOSS)
+            else -> frame(
+                emptyMap(), timestampMs, DetectionState.USER_CAUSED_LOSS,
+                outOfFrame = Joint.entries.toSet(), edge = EdgeWarning(0f, 1f, 0f, 0f), // 오른쪽으로 나감
+            )
         }
-        return PoseFrame(landmarks, IMAGE_WIDTH, IMAGE_HEIGHT, startMs + elapsedMs, detection)
     }
+
+    private fun frame(
+        landmarks: Map<Joint, Landmark>,
+        timestampMs: Long,
+        detection: DetectionState,
+        outOfFrame: Set<Joint> = emptySet(),
+        edge: EdgeWarning = EdgeWarning.NONE,
+    ) = PoseFrame(landmarks, IMAGE_WIDTH, IMAGE_HEIGHT, timestampMs, detection, outOfFrame, edge = edge)
 
     private companion object {
         const val CYCLE_MS = 5300L

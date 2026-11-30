@@ -53,11 +53,32 @@ class FakePoseSourceTest {
     }
 
     @Test
+    fun `수집 쪽이 한 프레임보다 느리면 밀린 프레임을 건너뛰어 늦어짐이 한 프레임 미만이다`() = runTest {
+        var lag = 0L
+        source().frames
+            .take(100)
+            .collect {
+                lag = START + testScheduler.currentTime - it.timestampMs // 받는 순간의 늦어짐
+                delay(50) // 30fps 한 프레임(33ms)보다 긴 처리
+            }
+
+        assertTrue("lag=${lag}ms", lag < 34)
+    }
+
+    @Test
     fun `손실 구간 감지 상태와 반복`() {
         val source = FakePoseSource()
-        assertEquals(DetectionState.USER_CAUSED_LOSS, source.frameAt(4500).detection)
-        assertTrue(source.frameAt(4500).landmarks.isEmpty())
-        assertEquals(DetectionState.SOFTWARE_LOSS, source.frameAt(5100).detection)
+
+        val software = source.frameAt(4100) // 직전 자세(오른손 들기)를 유지
+        assertEquals(DetectionState.SOFTWARE_LOSS, software.detection)
+        assertTrue(software.landmarks.getValue(Joint.RIGHT_WRIST).y < software.landmarks.getValue(Joint.RIGHT_SHOULDER).y)
+
+        val out = source.frameAt(4500)
+        assertEquals(DetectionState.USER_CAUSED_LOSS, out.detection)
+        assertTrue(out.landmarks.isEmpty())
+        assertEquals(Joint.entries.toSet(), out.outOfFrame)
+        assertEquals(1f, out.edge.right)
+
         assertEquals(DetectionState.DETECTED, source.frameAt(5300).detection)
     }
 
