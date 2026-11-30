@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.prm_project.judge.FakeExerciseSession
 import com.example.prm_project.model.ExercisePhase
@@ -24,10 +25,10 @@ fun ExerciseScreen(
     viewModel: ExerciseViewModel = viewModel(factory = ExerciseViewModel.FakeFactory),
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
-    val state by viewModel.state.collectAsState()
-    val record by viewModel.record.collectAsState()
-    LaunchedEffect(Unit) { viewModel.start() }
-    LaunchedEffect(record) { record?.let(onFinished) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val latestOnFinished by rememberUpdatedState(onFinished)
+    LaunchedEffect(viewModel) { viewModel.start() }
+    LaunchedEffect(viewModel) { viewModel.finished.collect { latestOnFinished(it) } }
 
     val progress = if (viewModel.totalBeats == 0) 0f else state.beatIndex.toFloat() / viewModel.totalBeats
     ExerciseLayout(state, progress, onStop = viewModel::finish, modifier, cameraContent)

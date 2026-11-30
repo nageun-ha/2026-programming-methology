@@ -8,10 +8,11 @@ import com.example.prm_project.judge.ExerciseSession
 import com.example.prm_project.judge.FakeExerciseSession
 import com.example.prm_project.model.*
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
-/** 운동 화면 ViewModel. [ExerciseSession] 상태를 노출하고 종료 시 기록을 한 번만 만든다. */
+/** 운동 화면 ViewModel. [ExerciseSession] 상태를 노출하고 종료 시 기록을 한 번만 전달한다. */
 class ExerciseViewModel(
     val chart: Chart,
     createSession: (CoroutineScope, Chart) -> ExerciseSession,
@@ -21,8 +22,9 @@ class ExerciseViewModel(
     val state: StateFlow<ExerciseState> = session.state
     val totalBeats: Int = chart.items.sumOf { it.beats }
 
-    private val _record = MutableStateFlow<ExerciseRecord?>(null)
-    val record: StateFlow<ExerciseRecord?> = _record.asStateFlow()
+    private var stopped = false
+    private val _finished = Channel<ExerciseRecord>(Channel.BUFFERED)
+    val finished: Flow<ExerciseRecord> = _finished.receiveAsFlow()
 
     init {
         viewModelScope.launch {
@@ -34,7 +36,9 @@ class ExerciseViewModel(
     fun start() = session.start()
 
     fun finish() {
-        if (_record.value == null) _record.value = session.stop()
+        if (stopped) return
+        stopped = true
+        _finished.trySend(session.stop())
     }
 
     companion object {
