@@ -3,6 +3,7 @@ package com.example.prm_project.pose
 import com.example.prm_project.model.Joint
 import com.example.prm_project.model.Landmark
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class FrameMapperTest {
@@ -31,6 +32,28 @@ class FrameMapperTest {
         assertEquals(0.75f to 0.25f, point(160f, 120f, 90))
         assertEquals(0.75f to 0.75f, point(160f, 120f, 180))
         assertEquals(0.75f to 0.25f, point(160f, 120f, 0, mirror = true))
+
+        // x·y 수식이 서로 바뀌면 틀리도록 위치가 다른 점: 0~1로 (0.1, 0.75)
+        assertEquals(0.1f to 0.75f, point(64f, 360f, 0))
+        assertEquals(0.25f to 0.1f, point(64f, 360f, 90))
+        assertEquals(0.9f to 0.25f, point(64f, 360f, 180))
+        assertEquals(0.75f to 0.9f, point(64f, 360f, 270))
+    }
+
+    @Test
+    fun `회전 후 이미지 크기`() {
+        val sideways = FrameMapper(640, 480, 90, mirror = false)
+        assertEquals(480 to 640, sideways.imageWidth to sideways.imageHeight)
+        val upsideDown = FrameMapper(640, 480, 180, mirror = false)
+        assertEquals(640 to 480, upsideDown.imageWidth to upsideDown.imageHeight)
+    }
+
+    @Test
+    fun `회전값이 0 90 180 270이 아니거나 버퍼 크기가 0이면 생성 시 예외`() {
+        listOf(1, -90, 45).forEach { rotation ->
+            assertThrows(IllegalArgumentException::class.java) { FrameMapper(640, 480, rotation, mirror = false) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { FrameMapper(0, 480, 0, mirror = false) }
     }
 
     @Test
