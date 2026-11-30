@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.prm_project.judge.FakeExerciseSession
+import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ExercisePhase
 import com.example.prm_project.model.ExerciseRecord
 import com.example.prm_project.model.ExerciseState
@@ -35,12 +37,13 @@ fun ExerciseScreen(
     LaunchedEffect(viewModel) { viewModel.finished.collect { latestOnFinished(it) } }
 
     val progress = if (viewModel.totalBeats <= 0) 0f else state.beatIndex.toFloat() / viewModel.totalBeats
-    ExerciseLayout(state, progress, onStop = viewModel::finish, modifier, cameraContent)
+    ExerciseLayout(viewModel.chart, state, progress, onStop = viewModel::finish, modifier, cameraContent)
 }
 
 /** 상태만 받아 그리는 위아래 반분할 레이아웃. */
 @Composable
 fun ExerciseLayout(
+    chart: Chart,
     state: ExerciseState,
     progress: Float,
     onStop: () -> Unit,
@@ -53,12 +56,7 @@ fun ExerciseLayout(
             TopBar(progress, onStop, Modifier.align(Alignment.TopCenter))
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-        Box(
-            Modifier.fillMaxWidth().weight(0.45f).background(MaterialTheme.colorScheme.surface),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("${state.phase} · beat ${state.beatIndex}", color = MaterialTheme.colorScheme.onSurface)
-        }
+        ChartLane(chart, state, Modifier.fillMaxWidth().weight(0.45f))
     }
 }
 
@@ -95,16 +93,16 @@ private fun CameraPlaceholder(modifier: Modifier = Modifier) {
     }
 }
 
-private val PreviewState = ExerciseState.INITIAL.copy(phase = ExercisePhase.PLAYING, beatIndex = 4)
+private val PreviewState = ExerciseState.INITIAL.copy(phase = ExercisePhase.PLAYING, beatIndex = 4, beatTimeMs = 4_500L)
 
 @Preview(name = "Light", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseLightPreview() = Prm_projectTheme(darkTheme = false) {
-    ExerciseLayout(PreviewState, progress = 4f / 11f, onStop = {})
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, progress = 4f / 11f, onStop = {})
 }
 
 @Preview(name = "Dark", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseDarkPreview() = Prm_projectTheme(darkTheme = true) {
-    ExerciseLayout(PreviewState, progress = 4f / 11f, onStop = {})
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, progress = 4f / 11f, onStop = {})
 }
