@@ -9,6 +9,7 @@ import com.example.prm_project.model.PoseFrame
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.yield
 
 /**
  * 카메라·포즈 라이브러리 없이 판정(②)과 화면(③)을 개발하기 위한 가짜 [PoseSource].
@@ -43,7 +44,8 @@ class FakePoseSource(
             index = maxOf(index, (clock() - startMs) * fps / 1000) // 늦었으면 놓친 프레임은 건너뛴다
             emit(frameAt(index * 1000 / fps, startMs))
             index++
-            delay(startMs + index * 1000 / fps - clock()) // 목표 시각까지 남은 시간만 기다려 늦어짐이 쌓이지 않는다
+            val waitMs = startMs + index * 1000 / fps - clock() // 목표 시각까지 남은 시간만 기다려 늦어짐이 쌓이지 않는다
+            if (waitMs > 0) delay(waitMs) else yield() // delay(0 이하)는 양보하지 않으므로, 밀렸어도 한 번은 차례를 넘긴다
         }
     }
 
