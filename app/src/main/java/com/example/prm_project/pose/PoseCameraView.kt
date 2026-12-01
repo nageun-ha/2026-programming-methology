@@ -15,34 +15,35 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.prm_project.judge.boneDirections
+import com.example.prm_project.judge.buildGuidePose
+import com.example.prm_project.model.Bone
 import com.example.prm_project.model.DetectionState
-import com.example.prm_project.model.GuidePoint
-import com.example.prm_project.model.GuidePose
 import com.example.prm_project.model.Joint
 import com.example.prm_project.model.PoseFrame
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 
 /**
  * 전면 카메라 미리보기 위에 [frames]의 스켈레톤을 겹쳐 그린다. ③은 이 Composable을 배치만 한다.
  *
  * 감지 상태가 DETECTED가 아니면 스켈레톤을 흐리게 그린다. 관절이 없으면 아무것도 그리지 않는다.
- * [guide](②, #37)가 있으면 사용자 스켈레톤 아래에 흰색으로 그린다. null이거나 DETECTED가 아니면 숨긴다.
+ * [guideDirections](목표 자세의 뼈 방향, #37)가 있으면 프레임마다 사용자 체형에 맞춘 가이드를 계산해 사용자 스켈레톤 아래에
+ * 흰색으로 그린다. 같은 프레임에서 계산하므로 두 스켈레톤이 어긋난 프레임에 맞춰지지 않는다. null이거나 DETECTED가 아니면 숨긴다.
  */
 @Composable
-fun PoseCameraView(frames: Flow<PoseFrame>, modifier: Modifier = Modifier, guide: Flow<GuidePose?> = flowOf(null)) {
+fun PoseCameraView(frames: Flow<PoseFrame>, modifier: Modifier = Modifier, guideDirections: Map<Bone, Float>? = null) {
     val frame by frames.collectAsStateWithLifecycle(initialValue = null)
-    val guidePose by guide.collectAsStateWithLifecycle(initialValue = null)
     Box(modifier) {
         CameraPreview(Modifier.fillMaxSize())
-        frame?.let { SkeletonOverlay(it, guidePose, Modifier.fillMaxSize()) }
+        frame?.let { SkeletonOverlay(it, guideDirections, Modifier.fillMaxSize()) }
     }
 }
 
 @Composable
-private fun SkeletonOverlay(frame: PoseFrame, guide: GuidePose?, modifier: Modifier) {
+private fun SkeletonOverlay(frame: PoseFrame, guideDirections: Map<Bone, Float>?, modifier: Modifier) {
     Canvas(modifier) {
         val fit = FitCenter(frame.imageWidth, frame.imageHeight, size.width, size.height)
+        val guide = guideDirections?.let { buildGuidePose(it, frame) }
         if (guide != null && frame.detection == DetectionState.DETECTED) {
             val topLeft = fit.toView(0f, 0f)
             val bottomRight = fit.toView(1f, 1f)
@@ -91,12 +92,12 @@ private fun SkeletonPreview() {
     }
 }
 
-/** 오른손 들기 위에 가이드(서 있기 자세를 오른쪽으로 조금 옮김)를 겹친 미리보기. 오른팔이 크게 어긋나 보인다. */
+/** 오른손 들기 위에 서 있기 자세 가이드를 겹친 미리보기. 몸통·다리는 겹치고 오른팔만 어긋나 보인다. */
 @Preview(widthDp = 360, heightDp = 400)
 @Composable
 private fun GuidePreview() {
-    val guide = GuidePose(FakePoseSource().frameAt(0).landmarks.mapValues { (_, it) -> GuidePoint(it.x + 0.03f, it.y) })
+    val standing = boneDirections(FakePoseSource().frameAt(0))
     Box(Modifier.size(360.dp, 400.dp).background(Color.DarkGray)) {
-        SkeletonOverlay(FakePoseSource().frameAt(2500), guide, Modifier.fillMaxSize())
+        SkeletonOverlay(FakePoseSource().frameAt(2500), standing, Modifier.fillMaxSize())
     }
 }
