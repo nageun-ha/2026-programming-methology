@@ -10,12 +10,13 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import com.example.prm_project.model.*
 import kotlin.math.*
 
 internal data class LaneSegment(val startBeat: Int, val endBeat: Int, val poses: List<String>, val isRest: Boolean = poses.isEmpty())
 
-/** 연속된 같은 자세나 [A, B, A, B...] 교대 반복(2세트 이상)을 하나의 롱노트 묶음으로 합친다. */
+/** 연속 동일 자세 또는 2~3동작 주기 반복(2세트 이상)을 하나의 롱노트 묶음으로 합친다. */
 internal fun groupSegments(items: List<ChartItem>): List<LaneSegment> = buildList {
     var i = 0; var beat = 0
     while (i < items.size) when (val cur = items[i]) {
@@ -24,14 +25,18 @@ internal fun groupSegments(items: List<ChartItem>): List<LaneSegment> = buildLis
             val b = run.sumOf { it.beats }; add(LaneSegment(beat, beat + b, emptyList(), true)); beat += b; i += run.size
         }
         is ChartItem.Pose -> {
-            val next = items.getOrNull(i + 1) as? ChartItem.Pose
-            val rep = items.subList(i, items.size).withIndex().takeWhile { (k, it) -> next != null && cur.poseId != next.poseId && it == if (k % 2 == 0) cur else next }
-            val grp = rep.takeIf { it.size >= 4 }?.map { it.value as ChartItem.Pose } ?: items.subList(i, items.size).takeWhile { (it as? ChartItem.Pose)?.poseId == cur.poseId }.map { it as ChartItem.Pose }
+            val cyc = (2..3).firstNotNullOfOrNull { p ->
+                val pat = items.subList(i, minOf(i + p, items.size)).mapNotNull { it as? ChartItem.Pose }
+                if (pat.size < p || pat.map { it.poseId }.distinct().size < p) null
+                else items.subList(i, items.size).withIndex().takeWhile { (k, it) -> it == pat[k % p] }.takeIf { it.size >= p * 2 }?.map { it.value as ChartItem.Pose }
+            }
+            val grp = cyc ?: items.subList(i, items.size).takeWhile { (it as? ChartItem.Pose)?.poseId == cur.poseId }.map { it as ChartItem.Pose }
             val seq = grp.flatMap { p -> List(p.beats) { p.poseId } }; add(LaneSegment(beat, beat + seq.size, seq)); beat += seq.size; i += grp.size
         }
     }
 }
 
+internal fun nextPoseQueue(poses: List<String>, index: Int): List<String> = poses.drop(index + 1).filter { it != poses[index] }.distinct().take(2)
 internal fun displayOffset(startBeat: Int, endBeat: Int, nowBeats: Float): Float? = if (nowBeats >= endBeat) null else (startBeat - nowBeats).coerceAtLeast(0f)
 internal fun cardAlpha(endBeat: Int, nowBeats: Float, isLast: Boolean): Float = if (isLast) 1f else (endBeat - nowBeats).coerceIn(0f, 1f)
 internal fun defaultBones(poseId: String?): Map<Bone, Float> = when (poseId) {
@@ -48,17 +53,16 @@ private fun standingBones(torso: Float = -90f, la: Float = 80f, lf: Float = 90f,
     Bone.RIGHT_FOREARM to rf, Bone.LEFT_THIGH to lt, Bone.LEFT_SHIN to ls, Bone.RIGHT_THIGH to rt, Bone.RIGHT_SHIN to rs,
 )
 
-/** 다가오는 채보 레인. 운동 유지·반복은 판정 칸 뒤로 긴 직사각형 롱바를 잇고 휴식은 은은한 단일 카드로 둔다. */
 @Composable
 fun ChartLane(chart: Chart, state: ExerciseState, modifier: Modifier = Modifier, poseBones: (String) -> Map<Bone, Float>? = { null }) {
     val segments = remember(chart.items) { groupSegments(chart.items) }
     val elapsedMs = rememberElapsedMs(state); val colors = MaterialTheme.colorScheme
     Canvas(modifier.background(colors.surface).clipToBounds()) {
         val nowBeats = elapsedMs.value.toFloat() / (60_000L / chart.bpm.coerceAtLeast(1)).coerceAtLeast(1L)
-        val beatW = 96.dp.toPx(); val side = minOf(88.dp.toPx(), size.height * 0.8f); val card = Size(side, side)
-        val judgeX = 24.dp.toPx(); val top = (size.height - side) / 2; val corner = CornerRadius(12.dp.toPx())
+        val beatW = 96.dp.toPx(); val side = minOf(82.dp.toPx(), size.height * 0.54f); val card = Size(side, side)
+        val judgeX = 24.dp.toPx(); val top = (size.height - side) * 0.68f; val corner = CornerRadius(12.dp.toPx())
         for (k in nowBeats.toInt()..nowBeats.toInt() + (size.width / beatW).toInt() + 1) {
-            drawLine(colors.outline, Offset(judgeX + (k - nowBeats) * beatW, top - 10.dp.toPx()), Offset(judgeX + (k - nowBeats) * beatW, top + side + 10.dp.toPx()), 1.dp.toPx())
+            drawLine(colors.outline, Offset(judgeX + (k - nowBeats) * beatW, top - 8.dp.toPx()), Offset(judgeX + (k - nowBeats) * beatW, top + side + 8.dp.toPx()), 1.dp.toPx())
         }
         segments.forEachIndexed { idx, seg ->
             val headX = judgeX + (displayOffset(seg.startBeat, seg.endBeat, nowBeats) ?: return@forEachIndexed) * beatW
@@ -66,43 +70,37 @@ fun ChartLane(chart: Chart, state: ExerciseState, modifier: Modifier = Modifier,
             val fade = cardAlpha(seg.endBeat, nowBeats, idx == segments.lastIndex); val active = nowBeats >= seg.startBeat
             val tailRight = judgeX + (seg.endBeat - 1 - nowBeats) * beatW + side
             if (!seg.isRest && tailRight > headX + side * 0.55f) {
-                val barH = side * 0.54f; val barTop = top + (side - barH) / 2; val barLeft = headX + side * 0.5f
-                val barSize = Size(tailRight - barLeft, barH); val barCorner = CornerRadius(8.dp.toPx())
-                drawRoundRect(colors.primary.copy(alpha = 0.12f * fade), Offset(barLeft, barTop), barSize, barCorner)
-                drawRoundRect(colors.primary.copy(alpha = 0.45f * fade), Offset(barLeft, barTop), barSize, barCorner, Stroke(1.2.dp.toPx()))
+                val barH = side * 0.52f; val barTop = top + (side - barH) / 2; val barLeft = headX + side * 0.5f; val barSz = Size(tailRight - barLeft, barH); val barCr = CornerRadius(8.dp.toPx())
+                drawRoundRect(colors.primary.copy(alpha = 0.12f * fade), Offset(barLeft, barTop), barSz, barCr); drawRoundRect(colors.primary.copy(alpha = 0.45f * fade), Offset(barLeft, barTop), barSz, barCr, Stroke(1.2.dp.toPx()))
                 for (k in seg.startBeat + 1 until seg.endBeat) {
                     val tx = judgeX + (k - nowBeats) * beatW + side * 0.5f; val cy = barTop + barH / 2; val r = 3.2.dp.toPx()
                     if (tx !in (headX + side + 3.dp.toPx())..(tailRight - 5.dp.toPx())) continue
-                    if (seg.poses[k - seg.startBeat] != seg.poses[k - seg.startBeat - 1]) {
-                        rotate(45f, Offset(tx, cy)) { drawRect(colors.primary.copy(alpha = 0.85f * fade), Offset(tx - r, cy - r), Size(r * 2, r * 2)) }
-                    } else drawCircle(colors.primary.copy(alpha = 0.55f * fade), 2.5.dp.toPx(), Offset(tx, cy))
+                    if (seg.poses[k - seg.startBeat] != seg.poses[k - seg.startBeat - 1]) rotate(45f, Offset(tx, cy)) { drawRect(colors.primary.copy(alpha = 0.85f * fade), Offset(tx - r, cy - r), Size(r * 2, r * 2)) }
+                    else drawCircle(colors.primary.copy(alpha = 0.55f * fade), 2.5.dp.toPx(), Offset(tx, cy))
                 }
             }
-            val boxAlpha = (if (seg.isRest && active) 0.65f else 1f) * fade
-            drawRoundRect((if (seg.isRest) colors.outline else colors.surfaceVariant).copy(alpha = boxAlpha), Offset(headX, top), card, corner)
-            drawRoundRect(colors.outline.copy(alpha = boxAlpha), Offset(headX, top), card, corner, Stroke(1.dp.toPx()))
-            if (seg.isRest) drawPoseStick(standingBones(), Offset(headX, top), card, colors.onSurfaceVariant.copy(alpha = 0.52f * fade)) else {
-                val local = if (active) (nowBeats.toInt() - seg.startBeat).coerceIn(0, seg.poses.lastIndex) else 0
-                val curId = seg.poses[local]; val nextId = seg.poses.getOrNull(local + 1)
-                if (active && nextId != null && nextId != curId) drawPoseStick(poseBones(nextId) ?: defaultBones(nextId), Offset(headX, top), card, colors.onSurfaceVariant.copy(alpha = 0.2f * fade))
-                drawPoseStick(poseBones(curId) ?: defaultBones(curId), Offset(headX, top), card, colors.onSurface.copy(alpha = fade))
-            }
+            if (seg.isRest) { val a = (if (active) 0.65f else 1f) * fade; drawPoseCard(standingBones(), Offset(headX, top), side, 12.dp.toPx(), colors.outline.copy(alpha = a), colors.outline.copy(alpha = a), colors.onSurfaceVariant.copy(alpha = 0.52f * fade)); return@forEachIndexed }
+            val localF = if (active) nowBeats - seg.startBeat else 0f; val local = localF.toInt().coerceIn(0, seg.poses.lastIndex); val curId = seg.poses[local]; val queue = nextPoseQueue(seg.poses, local)
+            val rawT = if (active && local + 1 < seg.poses.size && seg.poses[local + 1] != curId) ((localF - floor(localF) - 0.72f) / 0.28f).coerceIn(0f, 1f) else 0f
+            val ease = rawT * rawT * (3f - 2f * rawT); val s1 = side * 0.58f; val s1X = headX + side * 0.58f; val s1Y = top - s1 * 0.86f; val s2 = side * 0.46f; val s2X = s1X + s1 * 0.72f; val s2Y = s1Y - s2 * 0.22f
+            if (queue.size >= 2) { val a = lerp(0.65f, 0.92f, ease) * fade; drawPoseCard(poseBones(queue[1]) ?: defaultBones(queue[1]), Offset(lerp(s2X, s1X, ease), lerp(s2Y, s1Y, ease)), lerp(s2, s1, ease), 8.dp.toPx(), colors.surfaceVariant.copy(alpha = a), colors.outline.copy(alpha = a), colors.onSurfaceVariant.copy(alpha = a)) }
+            val mA = (1f - 0.75f * ease) * fade; drawPoseCard(poseBones(curId) ?: defaultBones(curId), Offset(headX, top), side, 12.dp.toPx(), colors.surfaceVariant.copy(alpha = mA), colors.outline.copy(alpha = mA), colors.onSurface.copy(alpha = mA))
+            if (queue.isNotEmpty()) { val a = lerp(0.92f, 1f, ease) * fade; drawPoseCard(poseBones(queue[0]) ?: defaultBones(queue[0]), Offset(lerp(s1X, headX, ease), lerp(s1Y, top, ease)), lerp(s1, side, ease), lerp(8.dp.toPx(), 12.dp.toPx(), ease), colors.surfaceVariant.copy(alpha = a), colors.primary.copy(alpha = lerp(0.55f, 0.9f, ease) * fade), colors.onSurface.copy(alpha = a), 1.3.dp.toPx()) }
         }
         val pulse = if (state.startedAtMs > 0L && state.phase == ExercisePhase.PLAYING) (1f - (nowBeats - floor(nowBeats)) / 0.34f).coerceIn(0f, 1f) else 0f
-        if (pulse > 0f) {
-            val exp = pulse * 3.2.dp.toPx(); drawRoundRect(colors.primary.copy(alpha = 0.13f * pulse), Offset(judgeX, top), card, corner)
-            drawRoundRect(colors.primary.copy(alpha = 0.42f * pulse), Offset(judgeX - exp, top - exp), Size(side + exp * 2, side + exp * 2), CornerRadius(12.dp.toPx() + exp), Stroke((2 + pulse * 2.8f).dp.toPx()))
-        }
+        if (pulse > 0f) { val exp = pulse * 3.2.dp.toPx(); drawRoundRect(colors.primary.copy(alpha = 0.13f * pulse), Offset(judgeX, top), card, corner); drawRoundRect(colors.primary.copy(alpha = 0.42f * pulse), Offset(judgeX - exp, top - exp), Size(side + exp * 2, side + exp * 2), CornerRadius(12.dp.toPx() + exp), Stroke((2 + pulse * 2.8f).dp.toPx())) }
         drawRoundRect(if (state.phase == ExercisePhase.REST) colors.onSurfaceVariant else colors.primary, Offset(judgeX, top), card, corner, Stroke((2 + pulse).dp.toPx()))
     }
+}
+
+private fun DrawScope.drawPoseCard(bones: Map<Bone, Float>, topLeft: Offset, side: Float, r: Float, fill: Color, border: Color, fg: Color, sw: Float = 1.dp.toPx()) {
+    val sz = Size(side, side); drawRoundRect(fill, topLeft, sz, CornerRadius(r)); drawRoundRect(border, topLeft, sz, CornerRadius(r), Stroke(sw)); drawPoseStick(bones, topLeft, sz, fg)
 }
 
 @Composable
 private fun rememberElapsedMs(state: ExerciseState): State<Long> {
     val now = remember(state.startedAtMs) { mutableLongStateOf(state.beatTimeMs) }
-    LaunchedEffect(state.startedAtMs, state.phase) {
-        if (state.startedAtMs > 0L && state.phase != ExercisePhase.FINISHED) while (true) withFrameMillis { now.longValue = SystemClock.elapsedRealtime() - state.startedAtMs }
-    }
+    LaunchedEffect(state.startedAtMs, state.phase) { if (state.startedAtMs > 0L && state.phase != ExercisePhase.FINISHED) while (true) withFrameMillis { now.longValue = SystemClock.elapsedRealtime() - state.startedAtMs } }
     return remember(now, state) { derivedStateOf { maxOf(if (state.startedAtMs <= 0L) 0L else now.longValue, state.beatTimeMs) } }
 }
 
