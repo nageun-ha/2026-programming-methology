@@ -9,6 +9,8 @@ import androidx.annotation.DrawableRes
  * @property targetAngles 키는 각도의 꼭짓점 관절, 값은 목표 각도(0~180°)다.
  * @property toleranceDeg 허용 오차(°)
  * @property chartImageRes 채보 그림. 없으면 null이다.
+ * @property boneDirections 가이드 스켈레톤을 그릴 뼈 방향(°). 기준은 [Bone]과 같다(화면·거울 기준, 0° = 오른쪽,
+ *   90° = 아래). 판정에는 쓰지 않는다. 빠진 뼈와 그 아래 관절은 가이드에 그리지 않으며, [Bone.TORSO]가 없으면 팔도 그리지 않는다.
  */
 data class TargetPose(
     val id: String,
@@ -16,4 +18,5 @@ data class TargetPose(
     val targetAngles: Map<Joint, Float>,
     val toleranceDeg: Float,
     @DrawableRes val chartImageRes: Int? = null,
+    val boneDirections: Map<Bone, Float> = emptyMap(),
 )
