@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -16,7 +17,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.prm_project.judge.boneDirections
-import com.example.prm_project.judge.buildGuidePose
+import com.example.prm_project.judge.GuidePoseBuilder
 import com.example.prm_project.model.Bone
 import com.example.prm_project.model.DetectionState
 import com.example.prm_project.model.Joint
@@ -28,23 +29,36 @@ import kotlinx.coroutines.flow.Flow
  *
  * 감지 상태가 DETECTED가 아니면 스켈레톤을 흐리게 그린다. 관절이 없으면 아무것도 그리지 않는다.
  * [guideDirections](목표 자세의 뼈 방향, #37)가 있으면 프레임마다 사용자 체형에 맞춘 가이드를 계산해 사용자 스켈레톤 아래에
- * 흰색으로 그린다. 같은 프레임에서 계산하므로 두 스켈레톤이 어긋난 프레임에 맞춰지지 않는다. null이거나 DETECTED가 아니면 숨긴다.
+ * 흰색으로 그린다. 같은 프레임에서 계산하므로 두 스켈레톤이 어긋난 프레임에 맞춰지지 않는다.
+ *
+ * - [guideDirections]가 null이면 가이드를 숨긴다. 휴식·카운트다운처럼 판정하지 않는 동안 ②가 null을 넘긴다.
+ * - 가이드는 DETECTED 프레임에서만 계산하고 그린다. 놓친 관절은 직전에 잰 뼈 길이로 대신한다([GuidePoseBuilder], #85).
+ * - [GuidePoseBuilder]는 이 Composable마다 하나를 쓰고, [guideDirections]가 null인 동안에도 버리지 않는다.
  */
 @Composable
 fun PoseCameraView(frames: Flow<PoseFrame>, modifier: Modifier = Modifier, guideDirections: Map<Bone, Float>? = null) {
     val frame by frames.collectAsStateWithLifecycle(initialValue = null)
+    val builder = remember { GuidePoseBuilder() }
     Box(modifier) {
         CameraPreview(Modifier.fillMaxSize())
-        frame?.let { SkeletonOverlay(it, guideDirections, Modifier.fillMaxSize()) }
+        frame?.let { SkeletonOverlay(it, guideDirections, builder, Modifier.fillMaxSize()) }
     }
 }
 
 @Composable
-private fun SkeletonOverlay(frame: PoseFrame, guideDirections: Map<Bone, Float>?, modifier: Modifier) {
+private fun SkeletonOverlay(
+    frame: PoseFrame,
+    guideDirections: Map<Bone, Float>?,
+    builder: GuidePoseBuilder,
+    modifier: Modifier,
+) {
+    // 감지가 끊긴 프레임의 좌표가 builder 기억에 들어가지 않게 DETECTED일 때만 계산한다. 같은 프레임을 다시 그릴 때는 다시 계산하지 않는다.
+    val guide = remember(frame, guideDirections) {
+        guideDirections?.takeIf { frame.detection == DetectionState.DETECTED }?.let { builder.build(it, frame) }
+    }
     Canvas(modifier) {
         val fit = FitCenter(frame.imageWidth, frame.imageHeight, size.width, size.height)
-        val guide = guideDirections?.let { buildGuidePose(it, frame) }
-        if (guide != null && frame.detection == DetectionState.DETECTED) {
+        if (guide != null) {
             val topLeft = fit.toView(0f, 0f)
             val bottomRight = fit.toView(1f, 1f)
             // 가이드는 화면 밖 값도 자르지 않으므로 영상 영역 밖(여백)에는 그리지 않는다
@@ -88,7 +102,7 @@ private val BONES = listOf(
 @Composable
 private fun SkeletonPreview() {
     Box(Modifier.size(360.dp, 400.dp).background(Color.DarkGray)) {
-        SkeletonOverlay(FakePoseSource().frameAt(2500), null, Modifier.fillMaxSize()) // 오른손 들기
+        SkeletonOverlay(FakePoseSource().frameAt(2500), null, GuidePoseBuilder(), Modifier.fillMaxSize()) // 오른손 들기
     }
 }
 
@@ -98,6 +112,6 @@ private fun SkeletonPreview() {
 private fun GuidePreview() {
     val standing = boneDirections(FakePoseSource().frameAt(0))
     Box(Modifier.size(360.dp, 400.dp).background(Color.DarkGray)) {
-        SkeletonOverlay(FakePoseSource().frameAt(2500), standing, Modifier.fillMaxSize())
+        SkeletonOverlay(FakePoseSource().frameAt(2500), standing, GuidePoseBuilder(), Modifier.fillMaxSize())
     }
 }
