@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,17 +20,18 @@ import com.example.prm_project.model.ExercisePhase
 import com.example.prm_project.model.ExerciseRecord
 import com.example.prm_project.model.ExerciseState
 import com.example.prm_project.ui.theme.Prm_projectTheme
+import java.util.UUID
 
 /**
  * 운동 화면. 위 45% 카메라 슬롯(#19), 아래 55% 채보 영역(#30)으로 나눈다 (#90).
- * Navigation 밖에서 재진입할 때는 매 세션마다 다른 [sessionKey]를 넘겨 새 ViewModel을 보장한다.
+ * [sessionKey]는 회전 시 유지되고 화면 재진입 시 새로 발급되어 종료된 ViewModel 재사용을 막는다.
  */
 @Composable
 fun ExerciseScreen(
     factory: ViewModelProvider.Factory,
     onFinished: (ExerciseRecord) -> Unit,
     modifier: Modifier = Modifier,
-    sessionKey: String? = null,
+    sessionKey: String = rememberSaveable { UUID.randomUUID().toString() },
     viewModel: ExerciseViewModel = viewModel(key = sessionKey, factory = factory),
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
