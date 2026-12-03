@@ -3,6 +3,7 @@ package com.example.prm_project.pose
 import com.example.prm_project.model.DetectionState
 import com.example.prm_project.model.Joint
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.takeWhile
@@ -63,6 +64,18 @@ class FakePoseSourceTest {
             }
 
         assertTrue("lag=${lag}ms", lag < 34)
+    }
+
+    @Test
+    fun `수집 쪽이 계산만 하느라 밀려도 다른 코루틴에 차례를 넘긴다`() = runTest {
+        var now = START
+        var otherRan = false
+        launch { otherRan = true } // 같은 스레드에서 차례를 기다리는 다른 작업(화면 갱신·터치 입력 등)
+        FakePoseSource(clock = { now }).frames
+            .take(5)
+            .collect { now += 50 } // suspend 없이 한 프레임(33ms)보다 오래 걸리는 계산
+
+        assertTrue(otherRan)
     }
 
     @Test
