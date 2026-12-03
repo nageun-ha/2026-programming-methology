@@ -20,13 +20,17 @@ import com.example.prm_project.model.ExerciseRecord
 import com.example.prm_project.model.ExerciseState
 import com.example.prm_project.ui.theme.Prm_projectTheme
 
-/** 운동 화면. 위 45% 카메라 슬롯(#19), 아래 55% 채보 영역(#30)으로 나눈다 (#90). */
+/**
+ * 운동 화면. 위 45% 카메라 슬롯(#19), 아래 55% 채보 영역(#30)으로 나눈다 (#90).
+ * Navigation 밖에서 재진입할 때는 매 세션마다 다른 [sessionKey]를 넘겨 새 ViewModel을 보장한다.
+ */
 @Composable
 fun ExerciseScreen(
     factory: ViewModelProvider.Factory,
     onFinished: (ExerciseRecord) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ExerciseViewModel = viewModel(factory = factory),
+    sessionKey: String? = null,
+    viewModel: ExerciseViewModel = viewModel(key = sessionKey, factory = factory),
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -34,8 +38,19 @@ fun ExerciseScreen(
     LaunchedEffect(viewModel) { viewModel.start() }
     LaunchedEffect(viewModel) { viewModel.finished.collect { latestOnFinished(it) } }
 
-    val progress = if (viewModel.totalBeats <= 0) 0f else state.beatIndex.toFloat() / viewModel.totalBeats
-    ExerciseLayout(state, progress, onStop = viewModel::finish, modifier, cameraContent)
+    ExerciseLayout(
+        state = state,
+        progress = beatProgress(state, viewModel.totalBeats),
+        onStop = viewModel::finish,
+        modifier = modifier,
+        cameraContent = cameraContent,
+    )
+}
+
+internal fun beatProgress(state: ExerciseState, totalBeats: Int): Float = when {
+    totalBeats <= 0 || state.startedAtMs == 0L -> 0f
+    state.phase == ExercisePhase.FINISHED -> 1f
+    else -> ((state.beatIndex + 1f) / totalBeats).coerceIn(0f, 1f)
 }
 
 /** 상태만 받아 그리는 위아래 반분할 레이아웃. */
@@ -95,16 +110,16 @@ private fun CameraPlaceholder(modifier: Modifier = Modifier) {
     }
 }
 
-private val PreviewState = ExerciseState.INITIAL.copy(phase = ExercisePhase.PLAYING, beatIndex = 4)
+private val PreviewState = ExerciseState.INITIAL.copy(phase = ExercisePhase.PLAYING, startedAtMs = 1L, beatIndex = 4)
 
 @Preview(name = "Light", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseLightPreview() = Prm_projectTheme(darkTheme = false) {
-    ExerciseLayout(PreviewState, progress = 4f / 11f, onStop = {})
+    ExerciseLayout(PreviewState, progress = beatProgress(PreviewState, 11), onStop = {})
 }
 
 @Preview(name = "Dark", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseDarkPreview() = Prm_projectTheme(darkTheme = true) {
-    ExerciseLayout(PreviewState, progress = 4f / 11f, onStop = {})
+    ExerciseLayout(PreviewState, progress = beatProgress(PreviewState, 11), onStop = {})
 }

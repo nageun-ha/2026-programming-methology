@@ -1,8 +1,6 @@
 package com.example.prm_project.ui.exercise
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.*
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.prm_project.judge.ExerciseSession
@@ -17,7 +15,6 @@ class ExerciseViewModel(
     val chart: Chart,
     createSession: (CoroutineScope, Chart) -> ExerciseSession,
 ) : ViewModel() {
-
     private val session = createSession(viewModelScope, chart)
     val state: StateFlow<ExerciseState> = session.state
     val totalBeats: Int = chart.items.sumOf { it.beats }
@@ -35,8 +32,7 @@ class ExerciseViewModel(
 
     @Synchronized
     fun start() {
-        if (stopped) return
-        session.start()
+        if (!stopped) runCatching { session.start() }.onFailure { finish() }
     }
 
     @Synchronized
@@ -47,11 +43,7 @@ class ExerciseViewModel(
     }
 
     companion object {
-        fun factory(
-            chart: Chart,
-            createSession: (CoroutineScope, Chart) -> ExerciseSession,
-        ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { ExerciseViewModel(chart, createSession) }
-        }
+        fun factory(chart: Chart, createSession: (CoroutineScope, Chart) -> ExerciseSession): ViewModelProvider.Factory =
+            viewModelFactory { initializer { ExerciseViewModel(chart, createSession) } }
     }
 }
