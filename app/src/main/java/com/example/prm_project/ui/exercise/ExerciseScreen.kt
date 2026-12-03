@@ -20,7 +20,7 @@ import com.example.prm_project.model.ExerciseRecord
 import com.example.prm_project.model.ExerciseState
 import com.example.prm_project.ui.theme.Prm_projectTheme
 
-/** 운동 화면. 위 55% 카메라 슬롯(#19), 아래 45% 채보 영역(#30)으로 나눈다. */
+/** 운동 화면. 위 45% 카메라 슬롯(#19), 아래 55% 채보 영역(#30)으로 나눈다 (#90). */
 @Composable
 fun ExerciseScreen(
     factory: ViewModelProvider.Factory,
@@ -48,13 +48,13 @@ fun ExerciseLayout(
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(Modifier.fillMaxWidth().weight(0.55f)) {
+        Box(Modifier.fillMaxWidth().weight(0.45f)) {
             cameraContent(Modifier.fillMaxSize())
             TopBar(progress, onStop, Modifier.align(Alignment.TopCenter))
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         Box(
-            Modifier.fillMaxWidth().weight(0.45f).background(MaterialTheme.colorScheme.surface),
+            Modifier.fillMaxWidth().weight(0.55f).background(MaterialTheme.colorScheme.surface),
             contentAlignment = Alignment.Center,
         ) {
             Text("${state.phase} · beat ${state.beatIndex}", color = MaterialTheme.colorScheme.onSurface)
