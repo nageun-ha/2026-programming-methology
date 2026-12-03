@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.example.prm_project.judge.TARGET_POSES
 import com.example.prm_project.model.*
 import kotlin.math.*
 
@@ -60,28 +61,14 @@ internal fun displayOffset(startBeat: Int, endBeat: Int, nowBeats: Float): Float
 internal fun cardAlpha(endBeat: Int, nowBeats: Float, isLast: Boolean): Float =
     if (isLast) 1f else (endBeat - nowBeats).coerceIn(0f, 1f)
 
-/** 기본 뼈 방향(거울 화면 기준: 실제 왼쪽 = 화면 왼쪽(-x), 0° = 화면 오른쪽(+x), 90° = 아래(+y)). */
-internal fun defaultBones(poseId: String?): Map<Bone, Float> = when (poseId) {
-    "fake_a", "left_arm_up" -> standingBones(la = -90f, lf = -90f)
-    "fake_b", "jumping_jack" -> standingBones(
-        la = -120f, lf = -120f, ra = -60f, rf = -60f,
-        lt = 115f, ls = 115f, rt = 65f, rs = 65f,
-    )
-    "fake_c", "t_pose" -> standingBones(la = 180f, lf = 180f, ra = 0f, rf = 0f)
-    "squat" -> standingBones(
-        torso = -55f, la = 0f, lf = 0f, ra = 0f, rf = 0f,
-        lt = 20f, ls = 120f, rt = 20f, rs = 120f,
-    )
-    "lunge" -> standingBones(
-        la = 120f, lf = 15f, ra = 120f, rf = 15f,
-        lt = 100f, ls = -170f, rt = 0f, rs = 90f,
-    )
-    "high_knee" -> standingBones(
-        la = 120f, lf = 30f, ra = 45f, rf = -45f,
-        lt = 0f, ls = 90f, rt = 90f, rs = 90f,
-    )
-    else -> standingBones()
-}
+/** 목표 자세(#55)의 boneDirections를 우선 쓰고, 가짜 세션용(fake_*)만 기본값으로 둔다. */
+internal fun defaultBones(poseId: String?): Map<Bone, Float> =
+    TARGET_POSES.firstOrNull { it.id == poseId }?.boneDirections ?: when (poseId) {
+        "fake_a" -> standingBones(la = -90f, lf = -90f)
+        "fake_b" -> standingBones(la = -120f, lf = -120f, ra = -60f, rf = -60f, lt = 115f, ls = 115f, rt = 65f, rs = 65f)
+        "fake_c" -> standingBones(la = 180f, lf = 180f, ra = 0f, rf = 0f)
+        else -> standingBones()
+    }
 
 private fun standingBones(
     torso: Float = -90f, la: Float = 100f, lf: Float = 90f, ra: Float = 80f, rf: Float = 90f,

@@ -16,19 +16,24 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.prm_project.judge.FakeExerciseSession
+import com.example.prm_project.judge.TARGET_POSES
 import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ExercisePhase
 import com.example.prm_project.model.ExerciseRecord
 import com.example.prm_project.model.ExerciseState
 import com.example.prm_project.ui.theme.Prm_projectTheme
 
-/** 운동 화면. 위 55% 카메라 슬롯(#19), 아래 45% 채보 영역(#30)으로 나눈다. */
+/**
+ * 운동 화면. 위 45% 카메라 슬롯(#19), 아래 55% 채보 영역(#30)으로 나눈다 (#90).
+ * Navigation 밖에서 재진입할 때는 매 세션마다 다른 [sessionKey]를 넘겨 새 ViewModel을 보장한다.
+ */
 @Composable
 fun ExerciseScreen(
     factory: ViewModelProvider.Factory,
     onFinished: (ExerciseRecord) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ExerciseViewModel = viewModel(factory = factory),
+    sessionKey: String? = null,
+    viewModel: ExerciseViewModel = viewModel(key = sessionKey, factory = factory),
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -36,8 +41,20 @@ fun ExerciseScreen(
     LaunchedEffect(viewModel) { viewModel.start() }
     LaunchedEffect(viewModel) { viewModel.finished.collect { latestOnFinished(it) } }
 
-    val progress = if (viewModel.totalBeats <= 0) 0f else state.beatIndex.toFloat() / viewModel.totalBeats
-    ExerciseLayout(viewModel.chart, state, progress, onStop = viewModel::finish, modifier, cameraContent)
+    ExerciseLayout(
+        chart = viewModel.chart,
+        state = state,
+        progress = beatProgress(state, viewModel.totalBeats),
+        onStop = viewModel::finish,
+        modifier = modifier,
+        cameraContent = cameraContent,
+    )
+}
+
+internal fun beatProgress(state: ExerciseState, totalBeats: Int): Float = when {
+    totalBeats <= 0 || state.startedAtMs == 0L -> 0f
+    state.phase == ExercisePhase.FINISHED -> 1f
+    else -> ((state.beatIndex + 1f) / totalBeats).coerceIn(0f, 1f)
 }
 
 /** 상태만 받아 그리는 위아래 반분할 레이아웃. */
@@ -50,13 +67,19 @@ fun ExerciseLayout(
     modifier: Modifier = Modifier,
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
+    val poseMap = remember { TARGET_POSES.associateBy { it.id } }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(Modifier.fillMaxWidth().weight(0.55f)) {
+        Box(Modifier.fillMaxWidth().weight(0.45f)) {
             cameraContent(Modifier.fillMaxSize())
             TopBar(progress, onStop, Modifier.align(Alignment.TopCenter))
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-        ChartLane(chart, state, Modifier.fillMaxWidth().weight(0.45f))
+        ChartLane(
+            chart = chart,
+            state = state,
+            modifier = Modifier.fillMaxWidth().weight(0.55f),
+            poseBones = { id -> poseMap[id]?.boneDirections },
+        )
     }
 }
 
@@ -93,16 +116,21 @@ private fun CameraPlaceholder(modifier: Modifier = Modifier) {
     }
 }
 
-private val PreviewState = ExerciseState.INITIAL.copy(phase = ExercisePhase.PLAYING, beatIndex = 4, beatTimeMs = 4_500L)
+private val PreviewState = ExerciseState.INITIAL.copy(
+    phase = ExercisePhase.PLAYING,
+    startedAtMs = 1L,
+    beatIndex = 4,
+    beatTimeMs = 4_500L,
+)
 
 @Preview(name = "Light", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseLightPreview() = Prm_projectTheme(darkTheme = false) {
-    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, progress = 4f / 11f, onStop = {})
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, progress = beatProgress(PreviewState, 11), onStop = {})
 }
 
 @Preview(name = "Dark", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseDarkPreview() = Prm_projectTheme(darkTheme = true) {
-    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, progress = 4f / 11f, onStop = {})
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, progress = beatProgress(PreviewState, 11), onStop = {})
 }
