@@ -63,14 +63,9 @@ fun ExerciseGrassScreen(
                             val epochDay = monday + weekday
                             if (epochDay in start..end) {
                                 val date = LocalDate.ofEpochDay(epochDay)
-                                val level = dailyLevels[date] ?: 0
-                                val color = when {
-                                    level >= 3 -> colors.primary
-                                    level == 2 -> colors.primary.copy(alpha = 0.65f)
-                                    level == 1 -> colors.primary.copy(alpha = 0.35f)
-                                    else -> colors.surfaceVariant
-                                }
-                                val description = if (level > 0) "운동 ${level}단계" else "운동 기록 없음"
+                                val exercised = (dailyLevels[date] ?: 0) > 0
+                                val color = if (exercised) colors.primary.copy(alpha = 0.35f) else colors.surfaceVariant
+                                val description = if (exercised) "운동함" else "운동 기록 없음"
                                 Box(
                                     Modifier.size(20.dp)
                                         .background(color, RoundedCornerShape(4.dp))
