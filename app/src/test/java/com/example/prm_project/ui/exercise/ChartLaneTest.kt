@@ -2,6 +2,8 @@ package com.example.prm_project.ui.exercise
 
 import com.example.prm_project.model.Bone
 import com.example.prm_project.model.ChartItem
+import com.example.prm_project.model.ExercisePhase
+import com.example.prm_project.model.ExerciseState
 import kotlin.math.cos
 import org.junit.Assert.*
 import org.junit.Test
@@ -43,5 +45,18 @@ class ChartLaneTest {
         assertEquals(listOf("stand"), nextPoseQueue(s2.poses, 0))
         assertEquals(listOf("b", "c"), nextPoseQueue(s3.poses, 0))
         assertEquals(listOf("c", "a"), nextPoseQueue(s3.poses, 1))
+    }
+
+    @Test
+    fun `휴식 구간에서만 현재 휴식 박자와 남은 박자 수를 계산한다`() {
+        val items = listOf(ChartItem.Pose("squat", 3), ChartItem.Rest(2), ChartItem.Rest(1), ChartItem.Pose("lunge", 2))
+        val playing = ExerciseState.INITIAL.copy(phase = ExercisePhase.PLAYING, startedAtMs = 1L, beatIndex = 2)
+        val restFirst = ExerciseState.INITIAL.copy(phase = ExercisePhase.REST, startedAtMs = 1L, beatIndex = 3)
+        val restLast = ExerciseState.INITIAL.copy(phase = ExercisePhase.REST, startedAtMs = 1L, beatIndex = 5)
+        assertNull(restStatus(items, playing))
+        assertEquals(RestStatus(elapsedBeats = 0, totalBeats = 3), restStatus(items, restFirst))
+        assertEquals(3, restStatus(items, restFirst)?.remainingBeats)
+        assertEquals(RestStatus(elapsedBeats = 2, totalBeats = 3), restStatus(items, restLast))
+        assertEquals(1, restStatus(items, restLast)?.remainingBeats)
     }
 }

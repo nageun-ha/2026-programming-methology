@@ -1,6 +1,7 @@
 package com.example.prm_project.ui.exercise
 
 import android.os.SystemClock
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -13,7 +14,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.example.prm_project.judge.TARGET_POSES
 import com.example.prm_project.model.*
@@ -25,6 +29,18 @@ internal data class LaneSegment(
     val poses: List<String>,
     val isRest: Boolean = poses.isEmpty(),
 )
+
+internal data class RestStatus(val elapsedBeats: Int, val totalBeats: Int) {
+    val remainingBeats: Int get() = (totalBeats - elapsedBeats).coerceAtLeast(0)
+}
+
+internal fun restStatus(items: List<ChartItem>, state: ExerciseState): RestStatus? {
+    if (state.phase != ExercisePhase.REST || state.startedAtMs <= 0L) return null
+    val seg = groupSegments(items).firstOrNull {
+        it.isRest && state.beatIndex in it.startBeat until it.endBeat
+    } ?: return null
+    return RestStatus(state.beatIndex - seg.startBeat, seg.endBeat - seg.startBeat)
+}
 
 /** 연속 동일 자세 또는 2~3동작 주기 반복(2세트 이상)을 하나의 롱노트 묶음으로 합친다. */
 internal fun groupSegments(items: List<ChartItem>): List<LaneSegment> = buildList {
@@ -105,7 +121,16 @@ fun ChartLane(
         }
     }
     val colors = MaterialTheme.colorScheme
-    Canvas(modifier.background(colors.surface).clipToBounds()) {
+    val isRest = state.phase == ExercisePhase.REST
+    val laneBg by animateColorAsState(if (isRest) colors.surfaceVariant else colors.surface, tween(220), label = "laneBg")
+    val accent by animateColorAsState(if (isRest) colors.onSurfaceVariant else colors.primary, tween(220), label = "laneAccent")
+    val cardSurface = if (isRest) colors.surface else colors.surfaceVariant
+    val poseFg = if (isRest) colors.onSurfaceVariant else colors.onSurface
+    val textMeasurer = rememberTextMeasurer()
+    val stopLabel = remember(textMeasurer) {
+        textMeasurer.measure("STOP / REST", TextStyle(fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
+    }
+    Canvas(modifier.background(laneBg).clipToBounds()) {
         val beatMs = (60_000L / chart.bpm.coerceAtLeast(1)).coerceAtLeast(1L)
         val nowBeats = elapsedMs.value.toFloat() / beatMs
         val beatW = 96.dp.toPx()
@@ -126,18 +151,18 @@ fun ChartLane(
             val active = nowBeats >= seg.startBeat
             val tailRight = judgeX + (seg.endBeat - 1 - nowBeats) * beatW + side
             if (!seg.isRest && tailRight > headX + side * 0.55f) {
-                drawLongBar(seg, nowBeats, judgeX, headX, tailRight, top, side, beatW, fade, colors.primary)
+                drawLongBar(seg, nowBeats, judgeX, headX, tailRight, top, side, beatW, fade, accent)
             }
             if (seg.isRest) {
-                val restAlpha = (if (active) 0.65f else 1f) * fade
-                drawPoseCard(
-                    bones = standingBones(),
+                val fgAlpha = (if (active) 0.95f else 0.72f) * fade
+                drawStopCard(
                     topLeft = Offset(headX, top),
                     side = side,
                     radius = 12.dp.toPx(),
-                    fill = colors.outline.copy(alpha = restAlpha),
-                    border = colors.outline.copy(alpha = restAlpha),
-                    fg = colors.onSurfaceVariant.copy(alpha = 0.52f * fade),
+                    fill = cardSurface.copy(alpha = fade),
+                    border = colors.outline.copy(alpha = fade),
+                    fg = colors.onSurfaceVariant.copy(alpha = fgAlpha),
+                    label = stopLabel,
                 )
                 return@forEachIndexed
             }
@@ -159,7 +184,7 @@ fun ChartLane(
                     topLeft = Offset(lerp(s2Pos.x, s1Pos.x, ease), lerp(s2Pos.y, s1Pos.y, ease)),
                     side = lerp(s2, s1, ease),
                     radius = 8.dp.toPx(),
-                    fill = colors.surfaceVariant.copy(alpha = a),
+                    fill = cardSurface.copy(alpha = a),
                     border = colors.outline.copy(alpha = a),
                     fg = colors.onSurfaceVariant.copy(alpha = a),
                 )
@@ -170,9 +195,9 @@ fun ChartLane(
                 topLeft = Offset(headX, top),
                 side = side,
                 radius = 12.dp.toPx(),
-                fill = colors.surfaceVariant.copy(alpha = mainAlpha),
+                fill = cardSurface.copy(alpha = mainAlpha),
                 border = colors.outline.copy(alpha = mainAlpha),
-                fg = colors.onSurface.copy(alpha = mainAlpha),
+                fg = poseFg.copy(alpha = mainAlpha),
             )
             if (queue.isNotEmpty()) {
                 val a = lerp(0.92f, 1f, ease) * fade
@@ -181,9 +206,9 @@ fun ChartLane(
                     topLeft = Offset(lerp(s1Pos.x, headX, ease), lerp(s1Pos.y, top, ease)),
                     side = lerp(s1, side, ease),
                     radius = lerp(8.dp.toPx(), 12.dp.toPx(), ease),
-                    fill = colors.surfaceVariant.copy(alpha = a),
-                    border = colors.primary.copy(alpha = lerp(0.55f, 0.9f, ease) * fade),
-                    fg = colors.onSurface.copy(alpha = a),
+                    fill = cardSurface.copy(alpha = a),
+                    border = accent.copy(alpha = lerp(0.55f, 0.9f, ease) * fade),
+                    fg = poseFg.copy(alpha = a),
                     strokeWidth = 1.3.dp.toPx(),
                 )
             }
@@ -200,8 +225,7 @@ fun ChartLane(
                 style = Stroke((2 + pulse * 2.8f).dp.toPx()),
             )
         }
-        val boxColor = if (state.phase == ExercisePhase.REST) colors.onSurfaceVariant else colors.primary
-        drawRoundRect(boxColor, Offset(judgeX, top), Size(side, side), corner, Stroke((2 + pulse).dp.toPx()))
+        drawRoundRect(accent, Offset(judgeX, top), Size(side, side), corner, Stroke((2 + pulse).dp.toPx()))
     }
 }
 
@@ -253,6 +277,38 @@ private fun DrawScope.drawPoseCard(
     drawRoundRect(fill, topLeft, sz, CornerRadius(radius))
     drawRoundRect(border, topLeft, sz, CornerRadius(radius), Stroke(strokeWidth))
     drawPoseStick(bones, topLeft, sz, fg)
+}
+
+/** 신호등 보행자 멈춤 실루엣과 `STOP / REST` 라벨이 담긴 휴식 카드를 그린다 (#33). */
+private fun DrawScope.drawStopCard(
+    topLeft: Offset,
+    side: Float,
+    radius: Float,
+    fill: Color,
+    border: Color,
+    fg: Color,
+    label: TextLayoutResult,
+) {
+    val sz = Size(side, side)
+    drawRoundRect(fill, topLeft, sz, CornerRadius(radius))
+    drawRoundRect(border, topLeft, sz, CornerRadius(radius), Stroke(1.dp.toPx()))
+    val cx = topLeft.x + side / 2f
+    val ty = topLeft.y
+    drawCircle(fg, side * 0.072f, Offset(cx, ty + side * 0.19f))
+    drawRoundRect(
+        color = fg,
+        topLeft = Offset(cx - side * 0.105f, ty + side * 0.285f),
+        size = Size(side * 0.21f, side * 0.22f),
+        cornerRadius = CornerRadius(side * 0.055f),
+    )
+    val armW = side * 0.048f
+    drawLine(fg, Offset(cx - side * 0.145f, ty + side * 0.31f), Offset(cx - side * 0.145f, ty + side * 0.49f), armW, StrokeCap.Round)
+    drawLine(fg, Offset(cx + side * 0.145f, ty + side * 0.31f), Offset(cx + side * 0.145f, ty + side * 0.49f), armW, StrokeCap.Round)
+    val legW = side * 0.056f
+    drawLine(fg, Offset(cx - side * 0.052f, ty + side * 0.49f), Offset(cx - side * 0.052f, ty + side * 0.70f), legW, StrokeCap.Round)
+    drawLine(fg, Offset(cx + side * 0.052f, ty + side * 0.49f), Offset(cx + side * 0.052f, ty + side * 0.70f), legW, StrokeCap.Round)
+    val lx = (cx - label.size.width / 2f).coerceAtLeast(topLeft.x + 2f)
+    drawText(label, color = fg, topLeft = Offset(lx, ty + side * 0.76f))
 }
 
 @Composable

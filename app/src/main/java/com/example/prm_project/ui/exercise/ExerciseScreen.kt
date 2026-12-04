@@ -1,5 +1,6 @@
 package com.example.prm_project.ui.exercise
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -75,10 +76,12 @@ fun ExerciseLayout(
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
     val poseMap = remember { TARGET_POSES.associateBy { it.id } }
+    val isRest = state.phase == ExercisePhase.REST
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(Modifier.fillMaxWidth().weight(0.45f)) {
             cameraContent(Modifier.fillMaxSize())
-            TopBar(progress, onStop, Modifier.align(Alignment.TopCenter))
+            if (isRest) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.22f)))
+            TopBar(progress, isRest, onStop, Modifier.align(Alignment.TopCenter))
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         Box(Modifier.fillMaxWidth().weight(0.55f)) {
@@ -88,16 +91,17 @@ fun ExerciseLayout(
                 modifier = Modifier.fillMaxSize(),
                 poseBones = { id -> poseMap[id]?.boneDirections },
             )
-            BeatGradeHeader(state, combo, Modifier.align(Alignment.TopCenter))
+            BeatGradeHeader(chart, state, combo, Modifier.align(Alignment.TopCenter))
         }
     }
 }
 
 @Composable
-private fun BeatGradeHeader(state: ExerciseState, combo: Int, modifier: Modifier = Modifier) {
+private fun BeatGradeHeader(chart: Chart, state: ExerciseState, combo: Int, modifier: Modifier = Modifier) {
     val result = state.lastResult?.takeIf {
         state.phase == ExercisePhase.PLAYING && it.beatIndex == state.beatIndex
     }
+    val rest = remember(chart.items, state) { restStatus(chart.items, state) }
     val showCombo = state.phase != ExercisePhase.READY && state.phase != ExercisePhase.FINISHED
     val pop = remember { Animatable(1f) }
     var lastPoppedBeat by rememberSaveable(state.startedAtMs) { mutableIntStateOf(-1) }
@@ -124,6 +128,19 @@ private fun BeatGradeHeader(state: ExerciseState, combo: Int, modifier: Modifier
                     scaleY = pop.value
                 },
             )
+        } else if (rest != null) {
+            val tone = MaterialTheme.colorScheme.onSurfaceVariant
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("REST", color = tone, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    repeat(rest.totalBeats.coerceAtMost(8)) { idx ->
+                        val dotAlpha = if (idx <= rest.elapsedBeats) 1f else 0.28f
+                        Box(Modifier.size(7.dp).background(tone.copy(alpha = dotAlpha), CircleShape))
+                    }
+                    val unit = if (rest.remainingBeats == 1) "BEAT" else "BEATS"
+                    Text("${rest.remainingBeats} $unit", color = tone, style = MaterialTheme.typography.labelMedium)
+                }
+            }
         } else {
             Spacer(Modifier)
         }
@@ -139,7 +156,7 @@ private fun BeatGradeHeader(state: ExerciseState, combo: Int, modifier: Modifier
 }
 
 @Composable
-private fun TopBar(progress: Float, onStop: () -> Unit, modifier: Modifier = Modifier) {
+private fun TopBar(progress: Float, isRest: Boolean, onStop: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
@@ -152,7 +169,7 @@ private fun TopBar(progress: Float, onStop: () -> Unit, modifier: Modifier = Mod
         LinearProgressIndicator(
             progress = { progress.coerceIn(0f, 1f) },
             modifier = Modifier.weight(1f).height(4.dp),
-            color = MaterialTheme.colorScheme.primary,
+            color = if (isRest) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
             trackColor = Color.White.copy(alpha = 0.25f),
         )
         TextButton(
@@ -189,4 +206,19 @@ private fun ExerciseLightPreview() = Prm_projectTheme(darkTheme = false) {
 @Composable
 private fun ExerciseDarkPreview() = Prm_projectTheme(darkTheme = true) {
     ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {}, combo = 3)
+}
+
+private val PreviewRestState = ExerciseState.INITIAL.copy(
+    phase = ExercisePhase.REST,
+    startedAtMs = 1L,
+    chartIndex = 2,
+    beatIndex = 6,
+    beatTimeMs = 6_200L,
+)
+
+@Preview(name = "Rest Light", widthDp = 360, heightDp = 780)
+@Preview(name = "Rest Dark", widthDp = 360, heightDp = 780, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ExerciseRestPreview() = Prm_projectTheme {
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewRestState, beatProgress(PreviewRestState, 11), onStop = {}, combo = 2)
 }
