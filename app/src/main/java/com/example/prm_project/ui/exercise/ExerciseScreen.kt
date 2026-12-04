@@ -88,22 +88,19 @@ fun ExerciseLayout(
                 modifier = Modifier.fillMaxSize(),
                 poseBones = { id -> poseMap[id]?.boneDirections },
             )
-            val visibleResult = state.lastResult?.takeIf {
-                state.phase == ExercisePhase.PLAYING && state.beatIndex - it.beatIndex <= 1
-            }
-            BeatGradeHeader(
-                result = visibleResult,
-                combo = if (state.phase == ExercisePhase.PLAYING) combo else 0,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
+            BeatGradeHeader(state, combo, Modifier.align(Alignment.TopCenter))
         }
     }
 }
 
 @Composable
-private fun BeatGradeHeader(result: JudgeResult?, combo: Int, modifier: Modifier = Modifier) {
+private fun BeatGradeHeader(state: ExerciseState, combo: Int, modifier: Modifier = Modifier) {
+    val result = state.lastResult?.takeIf {
+        state.phase == ExercisePhase.PLAYING && it.beatIndex == state.beatIndex
+    }
+    val showCombo = state.phase != ExercisePhase.READY && state.phase != ExercisePhase.FINISHED
     val pop = remember { Animatable(1f) }
-    var lastPoppedBeat by remember { mutableIntStateOf(-1) }
+    var lastPoppedBeat by rememberSaveable(state.startedAtMs) { mutableIntStateOf(-1) }
     LaunchedEffect(result?.beatIndex) {
         if (result != null && result.beatIndex != lastPoppedBeat) {
             lastPoppedBeat = result.beatIndex
@@ -130,7 +127,7 @@ private fun BeatGradeHeader(result: JudgeResult?, combo: Int, modifier: Modifier
         } else {
             Spacer(Modifier)
         }
-        if (combo > 0) {
+        if (showCombo && combo > 0) {
             Text(
                 text = "$combo COMBO",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

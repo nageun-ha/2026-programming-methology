@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.*
@@ -93,12 +94,14 @@ fun ChartLane(
     val segments = remember(chart.items) { groupSegments(chart.items) }
     val elapsedMs = rememberElapsedMs(state)
     val beatFlash = remember { Animatable(0f) }
+    var lastFlashedBeat by rememberSaveable(state.startedAtMs) { mutableIntStateOf(-1) }
     LaunchedEffect(state.beatIndex, state.phase) {
-        if (state.startedAtMs > 0L && state.phase == ExercisePhase.PLAYING) {
+        if (state.startedAtMs <= 0L || state.phase != ExercisePhase.PLAYING) {
+            beatFlash.snapTo(0f)
+        } else if (state.beatIndex != lastFlashedBeat) {
+            lastFlashedBeat = state.beatIndex
             beatFlash.snapTo(1f)
             beatFlash.animateTo(0f, tween(280))
-        } else {
-            beatFlash.snapTo(0f)
         }
     }
     val colors = MaterialTheme.colorScheme
