@@ -2,6 +2,8 @@ package com.example.prm_project.ui.exercise
 
 import com.example.prm_project.model.Bone
 import com.example.prm_project.model.ChartItem
+import com.example.prm_project.model.ExercisePhase
+import com.example.prm_project.model.ExerciseState
 import kotlin.math.cos
 import org.junit.Assert.*
 import org.junit.Test
@@ -43,5 +45,28 @@ class ChartLaneTest {
         assertEquals(listOf("stand"), nextPoseQueue(s2.poses, 0))
         assertEquals(listOf("b", "c"), nextPoseQueue(s3.poses, 0))
         assertEquals(listOf("c", "a"), nextPoseQueue(s3.poses, 1))
+    }
+
+    /** 이어진 휴식 항목을 하나의 구간으로 계산한다. */
+    @Test
+    fun `휴식 구간에서만 현재 휴식 박자와 남은 박자 수를 계산한다`() {
+        val items = listOf(ChartItem.Pose("squat", 3), ChartItem.Rest(2), ChartItem.Rest(1), ChartItem.Pose("lunge", 2))
+        val playing = ExerciseState.INITIAL.copy(phase = ExercisePhase.PLAYING, startedAtMs = 1L, beatIndex = 2)
+        val restFirst = ExerciseState.INITIAL.copy(phase = ExercisePhase.REST, startedAtMs = 1L, beatIndex = 3)
+        val restLast = ExerciseState.INITIAL.copy(phase = ExercisePhase.REST, startedAtMs = 1L, beatIndex = 5)
+        assertNull(restStatus(items, playing))
+        assertEquals(RestStatus(elapsedBeats = 0, totalBeats = 3), restStatus(items, restFirst))
+        assertEquals(3, restStatus(items, restFirst)?.remainingBeats)
+        assertEquals(RestStatus(elapsedBeats = 2, totalBeats = 3), restStatus(items, restLast))
+        assertEquals(1, restStatus(items, restLast)?.remainingBeats)
+    }
+
+    /** 표시 점보다 긴 휴식의 마지막 박자에서도 진행이 완전히 찬다. */
+    @Test
+    fun `8박자보다 긴 휴식은 점 8개를 비율대로 채우고 마지막 박자에 모두 찬다`() {
+        assertEquals(1, RestStatus(elapsedBeats = 0, totalBeats = 16).filledDots(8))
+        assertEquals(4, RestStatus(elapsedBeats = 7, totalBeats = 16).filledDots(8))
+        assertEquals(8, RestStatus(elapsedBeats = 15, totalBeats = 16).filledDots(8))
+        assertEquals(2, RestStatus(elapsedBeats = 1, totalBeats = 3).filledDots(3))
     }
 }
