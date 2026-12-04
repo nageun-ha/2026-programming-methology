@@ -40,8 +40,7 @@ class FakeExerciseSession(
     override val state: StateFlow<ExerciseState> = _state.asStateFlow()
 
     private var job: Job? = null
-    private var judgedCount = 0
-    private var successCount = 0
+    private val gradeCounts = IntArray(Grade.entries.size)
 
     override fun start() {
         if (job != null) return
@@ -61,13 +60,16 @@ class FakeExerciseSession(
 
     override fun stop(): ExerciseRecord {
         job?.cancel()
-        return ExerciseRecord(
-            date = today(),
-            durationSec = (_state.value.beatTimeMs / 1000).toInt(),
-            judgedCount = judgedCount,
-            successCount = successCount,
-            softwareFailCount = 0,
-        )
+        return synchronized(gradeCounts) {
+            ExerciseRecord(
+                date = today(),
+                durationSec = (_state.value.beatTimeMs / 1000).toInt(),
+                judgedCount = gradeCounts.sum(),
+                successCount = Grade.entries.sumOf { if (it.isSuccess) gradeCounts[it.ordinal] else 0 },
+                softwareFailCount = 0,
+                gradeCounts = Grade.entries.associateWith { gradeCounts[it.ordinal] },
+            )
+        }
     }
 
     private fun enterBeat(beat: Int, beatTimeMs: Long, chartIndex: Int) {
@@ -81,9 +83,9 @@ class FakeExerciseSession(
     }
 
     private fun nextResult(poseId: String, beat: Int, beatTimeMs: Long): JudgeResult {
-        val grade = GRADE_CYCLE[judgedCount % GRADE_CYCLE.size]
-        judgedCount++
-        if (grade.isSuccess) successCount++
+        val grade = synchronized(gradeCounts) {
+            GRADE_CYCLE[gradeCounts.sum() % GRADE_CYCLE.size].also { gradeCounts[it.ordinal]++ }
+        }
         return JudgeResult(poseId, grade, recognitionFailed = false, beatIndex = beat, elapsedMs = beatTimeMs)
     }
 
