@@ -85,4 +85,24 @@ class ExerciseViewModelTest {
         badVm.start()
         assertEquals(0, badRec.await().judgedCount)
     }
+
+    @Test
+    fun `가짜 세션 네 등급 순환에 맞춰 콤보가 증가 및 초기화되고 휴식 중에도 유지된다`() = runTest(dispatcher) {
+        val (vm, _) = newViewModel()
+        val grades = mutableListOf<Grade>()
+        val combos = mutableListOf<Int>()
+        vm.start()
+        for (beat in 0..7) {
+            if (beat > 0) advanceTimeBy(1_000L)
+            runCurrent()
+            vm.state.value.lastResult?.grade?.let(grades::add)
+            combos.add(vm.combo.value)
+        }
+        assertEquals(
+            listOf(Grade.PERFECT, Grade.GREAT, Grade.BAD, Grade.MISS, Grade.PERFECT, Grade.GREAT, Grade.GREAT, Grade.GREAT),
+            grades,
+        )
+        assertEquals(listOf(1, 2, 0, 0, 1, 2, 2, 2), combos)
+        vm.finish()
+    }
 }

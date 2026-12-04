@@ -1,6 +1,8 @@
 package com.example.prm_project.ui.exercise
 
 import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
@@ -90,6 +92,15 @@ fun ChartLane(
 ) {
     val segments = remember(chart.items) { groupSegments(chart.items) }
     val elapsedMs = rememberElapsedMs(state)
+    val beatFlash = remember { Animatable(0f) }
+    LaunchedEffect(state.beatIndex, state.phase) {
+        if (state.startedAtMs > 0L && state.phase == ExercisePhase.PLAYING) {
+            beatFlash.snapTo(1f)
+            beatFlash.animateTo(0f, tween(280))
+        } else {
+            beatFlash.snapTo(0f)
+        }
+    }
     val colors = MaterialTheme.colorScheme
     Canvas(modifier.background(colors.surface).clipToBounds()) {
         val beatMs = (60_000L / chart.bpm.coerceAtLeast(1)).coerceAtLeast(1L)
@@ -174,8 +185,7 @@ fun ChartLane(
                 )
             }
         }
-        val inWorkout = state.startedAtMs > 0L && state.phase == ExercisePhase.PLAYING
-        val pulse = if (inWorkout) (1f - (nowBeats - floor(nowBeats)) / 0.34f).coerceIn(0f, 1f) else 0f
+        val pulse = beatFlash.value
         if (pulse > 0f) {
             val exp = pulse * 3.2.dp.toPx()
             drawRoundRect(colors.primary.copy(alpha = 0.13f * pulse), Offset(judgeX, top), Size(side, side), corner)
