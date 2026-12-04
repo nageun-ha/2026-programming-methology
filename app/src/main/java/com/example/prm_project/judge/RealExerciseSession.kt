@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -64,12 +65,13 @@ class RealExerciseSession(
         _state.value = ExerciseState.INITIAL.copy(phase = ExercisePhase.PLAYING, startedAtMs = startedAtMs)
         job = scope.launch {
             val collector = launch { frames.collect(::addFrame) }
-            for ((beat, chartIndex) in itemIndexOfBeat.withIndex()) {
+            val judgeJobs = itemIndexOfBeat.mapIndexedNotNull { beat, chartIndex ->
                 delay(startedAtMs + beat * beatMs - clock())
                 enterBeat(beat, beat * beatMs, chartIndex)
             }
             val end = itemIndexOfBeat.size
             delay(startedAtMs + end * beatMs - clock())
+            judgeJobs.joinAll()
             collector.cancel()
             _state.value = _state.value.copy(phase = ExercisePhase.FINISHED, beatIndex = end, beatTimeMs = end * beatMs)
         }
@@ -94,12 +96,12 @@ class RealExerciseSession(
         if (recentFrames.size > FRAME_BUFFER_SIZE) recentFrames.removeFirst()
     }
 
-    private fun CoroutineScope.enterBeat(beat: Int, beatTimeMs: Long, chartIndex: Int) {
+    private fun CoroutineScope.enterBeat(beat: Int, beatTimeMs: Long, chartIndex: Int): Job? {
         val item = chart.items[chartIndex]
         val phase = if (item is ChartItem.Pose) ExercisePhase.PLAYING else ExercisePhase.REST
         _state.value = _state.value.copy(phase = phase, chartIndex = chartIndex, beatIndex = beat, beatTimeMs = beatTimeMs)
-        if (item !is ChartItem.Pose) return
-        launch {
+        if (item !is ChartItem.Pose) return null
+        return launch {
             delay(calibration.poseLatencyOffsetMs)
             judgeBeat(poses.getValue(item.poseId), beat, beatTimeMs)
         }
