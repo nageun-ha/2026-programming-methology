@@ -98,7 +98,10 @@ class ExerciseViewModelTest {
         }
         assertEquals(listOf(1, 2, 0, 0, 1, 2, 2, 2), combos)
         vm.finish()
+    }
 
+    @Test
+    fun `RealExerciseSession은 판정 결과에 따라 박자별 콤보를 갱신한다`() = runTest(dispatcher) {
         val frames = MutableSharedFlow<PoseFrame>(extraBufferCapacity = 8)
         val poses = mapOf("a" to TargetPose("a", "A", emptyMap(), 10f))
         val real = RealExerciseSession(backgroundScope, frames, Chart(60, listOf(ChartItem.Pose("a", 4))), poses, clock = { testScheduler.currentTime }, today = { today })
@@ -107,9 +110,8 @@ class ExerciseViewModelTest {
         val t0 = real.state.value.startedAtMs
         val detections = listOf(DetectionState.SOFTWARE_LOSS, DetectionState.SOFTWARE_LOSS, DetectionState.USER_CAUSED_LOSS, DetectionState.SOFTWARE_LOSS)
         detections.forEachIndexed { beat, d -> frames.tryEmit(PoseFrame(emptyMap(), 1, 1, t0 + beat * 1_000L, d)) }
-        advanceTimeBy(3_500L)
-        runCurrent()
-        assertEquals(1, real.state.value.combo)
+        val combos = (0..3).map { beat -> if (beat > 0) advanceTimeBy(1_000L); runCurrent(); real.state.value.combo }
+        assertEquals(listOf(1, 2, 0, 1), combos)
         real.stop()
     }
 }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -99,7 +100,7 @@ class RealExerciseSession(
     private fun CoroutineScope.enterBeat(beat: Int, beatTimeMs: Long, chartIndex: Int): Job? {
         val item = chart.items[chartIndex]
         val phase = if (item is ChartItem.Pose) ExercisePhase.PLAYING else ExercisePhase.REST
-        _state.value = _state.value.copy(phase = phase, chartIndex = chartIndex, beatIndex = beat, beatTimeMs = beatTimeMs)
+        _state.update { it.copy(phase = phase, chartIndex = chartIndex, beatIndex = beat, beatTimeMs = beatTimeMs) }
         if (item !is ChartItem.Pose) return null
         return launch {
             delay(calibration.poseLatencyOffsetMs)
@@ -120,8 +121,7 @@ class RealExerciseSession(
             context.ensureActive()
             gradeCounts[result.grade.ordinal]++
             if (result.recognitionFailed) softwareFailCount++
-            val combo = if (result.grade.isSuccess) _state.value.combo + 1 else 0
-            _state.value = _state.value.copy(lastResult = result, combo = combo)
+            _state.update { it.copy(lastResult = result, combo = if (result.grade.isSuccess) it.combo + 1 else 0) }
         }
     }
 
