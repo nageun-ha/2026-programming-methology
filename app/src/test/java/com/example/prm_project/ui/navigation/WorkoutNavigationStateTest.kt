@@ -109,6 +109,10 @@ class WorkoutNavigationStateTest {
         assertFalse(state.saving)
         assertNull(state.result)
 
+        // 다른 운동을 시작해도 실패한 기록은 재시도할 수 있다.
+        state.start("b", repository)
+        state.finish("b", second)
+        assertTrue(state.saveFailed)
         dao.beforeInsert = {}
         state.retry()
         runCurrent()
