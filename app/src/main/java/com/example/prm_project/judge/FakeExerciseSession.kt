@@ -74,7 +74,9 @@ class FakeExerciseSession(
         val base = _state.value.copy(chartIndex = chartIndex, beatIndex = beat, beatTimeMs = beatTimeMs)
         val item = chart.items[chartIndex]
         _state.value = if (item is ChartItem.Pose) {
-            base.copy(phase = ExercisePhase.PLAYING, lastResult = nextResult(item.poseId, beat, beatTimeMs))
+            val result = nextResult(item.poseId, beat, beatTimeMs)
+            val combo = if (result.grade.isSuccess) base.combo + 1 else 0
+            base.copy(phase = ExercisePhase.PLAYING, lastResult = result, combo = combo)
         } else {
             base.copy(phase = ExercisePhase.REST)
         }

@@ -87,22 +87,29 @@ class ExerciseViewModelTest {
     }
 
     @Test
-    fun `가짜 세션 네 등급 순환에 맞춰 콤보가 증가 및 초기화되고 휴식 중에도 유지된다`() = runTest(dispatcher) {
+    fun `콤보는 세션이 판정마다 직접 세어 휴식 중 유지되고 MISS에서 초기화된다`() = runTest(dispatcher) {
         val (vm, _) = newViewModel()
-        val grades = mutableListOf<Grade>()
         val combos = mutableListOf<Int>()
         vm.start()
         for (beat in 0..7) {
             if (beat > 0) advanceTimeBy(1_000L)
             runCurrent()
-            vm.state.value.lastResult?.grade?.let(grades::add)
-            combos.add(vm.combo.value)
+            combos.add(vm.state.value.combo)
         }
-        assertEquals(
-            listOf(Grade.PERFECT, Grade.GREAT, Grade.BAD, Grade.MISS, Grade.PERFECT, Grade.GREAT, Grade.GREAT, Grade.GREAT),
-            grades,
-        )
         assertEquals(listOf(1, 2, 0, 0, 1, 2, 2, 2), combos)
         vm.finish()
+
+        val frames = MutableSharedFlow<PoseFrame>(extraBufferCapacity = 8)
+        val poses = mapOf("a" to TargetPose("a", "A", emptyMap(), 10f))
+        val real = RealExerciseSession(backgroundScope, frames, Chart(60, listOf(ChartItem.Pose("a", 4))), poses, clock = { testScheduler.currentTime }, today = { today })
+        real.start()
+        runCurrent()
+        val t0 = real.state.value.startedAtMs
+        val detections = listOf(DetectionState.SOFTWARE_LOSS, DetectionState.SOFTWARE_LOSS, DetectionState.USER_CAUSED_LOSS, DetectionState.SOFTWARE_LOSS)
+        detections.forEachIndexed { beat, d -> frames.tryEmit(PoseFrame(emptyMap(), 1, 1, t0 + beat * 1_000L, d)) }
+        advanceTimeBy(3_500L)
+        runCurrent()
+        assertEquals(1, real.state.value.combo)
+        real.stop()
     }
 }

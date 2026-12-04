@@ -26,6 +26,7 @@ import com.example.prm_project.model.*
 import com.example.prm_project.ui.theme.LocalGradeColors
 import com.example.prm_project.ui.theme.Prm_projectTheme
 import java.util.UUID
+import kotlinx.coroutines.delay
 
 /**
  * 운동 화면. 위 45% 카메라 슬롯(#19), 아래 55% 채보 영역(#30)으로 나눈다 (#90).
@@ -41,7 +42,6 @@ fun ExerciseScreen(
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val combo by viewModel.combo.collectAsStateWithLifecycle()
     val latestOnFinished by rememberUpdatedState(onFinished)
     LaunchedEffect(viewModel) { viewModel.start() }
     LaunchedEffect(viewModel) { viewModel.finished.collect { latestOnFinished(it) } }
@@ -52,7 +52,6 @@ fun ExerciseScreen(
         progress = beatProgress(state, viewModel.totalBeats),
         onStop = viewModel::finish,
         modifier = modifier,
-        combo = combo,
         cameraContent = cameraContent,
     )
 }
@@ -71,7 +70,6 @@ fun ExerciseLayout(
     progress: Float,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
-    combo: Int = 0,
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
     val poseMap = remember { TARGET_POSES.associateBy { it.id } }
@@ -88,35 +86,41 @@ fun ExerciseLayout(
                 modifier = Modifier.fillMaxSize(),
                 poseBones = { id -> poseMap[id]?.boneDirections },
             )
-            BeatGradeHeader(state, combo, Modifier.align(Alignment.TopCenter))
+            BeatGradeHeader(state, Modifier.align(Alignment.TopCenter))
         }
     }
 }
 
 @Composable
-private fun BeatGradeHeader(state: ExerciseState, combo: Int, modifier: Modifier = Modifier) {
-    val result = state.lastResult?.takeIf {
-        state.phase == ExercisePhase.PLAYING && it.beatIndex == state.beatIndex
-    }
-    val showCombo = state.phase != ExercisePhase.READY && state.phase != ExercisePhase.FINISHED
+private fun BeatGradeHeader(state: ExerciseState, modifier: Modifier = Modifier) {
+    val inSession = state.phase != ExercisePhase.READY && state.phase != ExercisePhase.FINISHED
+    var lastShownBeat by rememberSaveable(state.startedAtMs) { mutableIntStateOf(-1) }
+    val initial = state.lastResult?.takeIf { state.phase == ExercisePhase.PLAYING && it.beatIndex != lastShownBeat }
+    var shownResult by remember(state.startedAtMs) { mutableStateOf(initial) }
     val pop = remember { Animatable(1f) }
-    var lastPoppedBeat by rememberSaveable(state.startedAtMs) { mutableIntStateOf(-1) }
-    LaunchedEffect(result?.beatIndex) {
-        if (result != null && result.beatIndex != lastPoppedBeat) {
-            lastPoppedBeat = result.beatIndex
-            pop.snapTo(1.16f)
-            pop.animateTo(1f, tween(180))
+    LaunchedEffect(state.lastResult) {
+        val res = state.lastResult ?: return@LaunchedEffect
+        if (res.beatIndex == lastShownBeat) {
+            shownResult = null
+            return@LaunchedEffect
         }
+        lastShownBeat = res.beatIndex
+        shownResult = res
+        pop.snapTo(1.16f)
+        pop.animateTo(1f, tween(180))
+        delay(570)
+        if (shownResult == res) shownResult = null
     }
+    val visibleResult = shownResult?.takeIf { inSession }
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (result != null) {
+        if (visibleResult != null) {
             Text(
-                text = result.grade.name,
-                color = LocalGradeColors.current.of(result.grade),
+                text = visibleResult.grade.name,
+                color = LocalGradeColors.current.of(visibleResult.grade),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Black,
                 modifier = Modifier.graphicsLayer {
@@ -127,9 +131,9 @@ private fun BeatGradeHeader(state: ExerciseState, combo: Int, modifier: Modifier
         } else {
             Spacer(Modifier)
         }
-        if (showCombo && combo > 0) {
+        if (inSession && state.combo > 0) {
             Text(
-                text = "$combo COMBO",
+                text = "${state.combo} COMBO",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
@@ -177,16 +181,17 @@ private val PreviewState = ExerciseState.INITIAL.copy(
     beatIndex = 4,
     beatTimeMs = 4_500L,
     lastResult = JudgeResult("fake_b", Grade.PERFECT, false, 4, 4_000L),
+    combo = 3,
 )
 
 @Preview(name = "Light", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseLightPreview() = Prm_projectTheme(darkTheme = false) {
-    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {}, combo = 3)
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {})
 }
 
 @Preview(name = "Dark", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseDarkPreview() = Prm_projectTheme(darkTheme = true) {
-    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {}, combo = 3)
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {})
 }

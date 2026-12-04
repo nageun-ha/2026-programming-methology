@@ -120,7 +120,8 @@ class RealExerciseSession(
             context.ensureActive()
             gradeCounts[result.grade.ordinal]++
             if (result.recognitionFailed) softwareFailCount++
-            _state.value = _state.value.copy(lastResult = result)
+            val combo = if (result.grade.isSuccess) _state.value.combo + 1 else 0
+            _state.value = _state.value.copy(lastResult = result, combo = combo)
         }
     }
 

@@ -1,13 +1,10 @@
 package com.example.prm_project.ui.exercise
 
 import android.os.SystemClock
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.*
@@ -93,17 +90,6 @@ fun ChartLane(
 ) {
     val segments = remember(chart.items) { groupSegments(chart.items) }
     val elapsedMs = rememberElapsedMs(state)
-    val beatFlash = remember { Animatable(0f) }
-    var lastFlashedBeat by rememberSaveable(state.startedAtMs) { mutableIntStateOf(-1) }
-    LaunchedEffect(state.beatIndex, state.phase) {
-        if (state.startedAtMs <= 0L || state.phase != ExercisePhase.PLAYING) {
-            beatFlash.snapTo(0f)
-        } else if (state.beatIndex != lastFlashedBeat) {
-            lastFlashedBeat = state.beatIndex
-            beatFlash.snapTo(1f)
-            beatFlash.animateTo(0f, tween(280))
-        }
-    }
     val colors = MaterialTheme.colorScheme
     Canvas(modifier.background(colors.surface).clipToBounds()) {
         val beatMs = (60_000L / chart.bpm.coerceAtLeast(1)).coerceAtLeast(1L)
@@ -188,7 +174,8 @@ fun ChartLane(
                 )
             }
         }
-        val pulse = beatFlash.value
+        val inWorkout = state.startedAtMs > 0L && state.phase == ExercisePhase.PLAYING
+        val pulse = if (inWorkout) (1f - (nowBeats - floor(nowBeats)) / 0.34f).coerceIn(0f, 1f) else 0f
         if (pulse > 0f) {
             val exp = pulse * 3.2.dp.toPx()
             drawRoundRect(colors.primary.copy(alpha = 0.13f * pulse), Offset(judgeX, top), Size(side, side), corner)
