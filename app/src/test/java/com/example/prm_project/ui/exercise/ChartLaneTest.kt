@@ -59,4 +59,12 @@ class ChartLaneTest {
         assertEquals(RestStatus(elapsedBeats = 2, totalBeats = 3), restStatus(items, restLast))
         assertEquals(1, restStatus(items, restLast)?.remainingBeats)
     }
+
+    @Test
+    fun `8박자보다 긴 휴식은 점 8개를 비율대로 채우고 마지막 박자에 모두 찬다`() {
+        assertEquals(1, RestStatus(elapsedBeats = 0, totalBeats = 16).filledDots(8))
+        assertEquals(4, RestStatus(elapsedBeats = 7, totalBeats = 16).filledDots(8))
+        assertEquals(8, RestStatus(elapsedBeats = 15, totalBeats = 16).filledDots(8))
+        assertEquals(2, RestStatus(elapsedBeats = 1, totalBeats = 3).filledDots(3))
+    }
 }

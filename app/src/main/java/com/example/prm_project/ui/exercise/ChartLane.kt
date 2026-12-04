@@ -2,13 +2,11 @@ package com.example.prm_project.ui.exercise
 
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.*
@@ -16,8 +14,9 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.example.prm_project.judge.TARGET_POSES
 import com.example.prm_project.model.*
@@ -32,6 +31,10 @@ internal data class LaneSegment(
 
 internal data class RestStatus(val elapsedBeats: Int, val totalBeats: Int) {
     val remainingBeats: Int get() = (totalBeats - elapsedBeats).coerceAtLeast(0)
+
+    /** 점을 [shown]개로 줄여 그릴 때 채울 점 수. 마지막 휴식 박자에서 모두 찬다. */
+    fun filledDots(shown: Int): Int =
+        if (totalBeats <= 0) 0 else ((elapsedBeats + 1) * shown + totalBeats - 1) / totalBeats
 }
 
 internal fun restStatus(items: List<ChartItem>, state: ExerciseState): RestStatus? {
@@ -109,17 +112,6 @@ fun ChartLane(
 ) {
     val segments = remember(chart.items) { groupSegments(chart.items) }
     val elapsedMs = rememberElapsedMs(state)
-    val beatFlash = remember { Animatable(0f) }
-    var lastFlashedBeat by rememberSaveable(state.startedAtMs) { mutableIntStateOf(-1) }
-    LaunchedEffect(state.beatIndex, state.phase) {
-        if (state.startedAtMs <= 0L || state.phase != ExercisePhase.PLAYING) {
-            beatFlash.snapTo(0f)
-        } else if (state.beatIndex != lastFlashedBeat) {
-            lastFlashedBeat = state.beatIndex
-            beatFlash.snapTo(1f)
-            beatFlash.animateTo(0f, tween(280))
-        }
-    }
     val colors = MaterialTheme.colorScheme
     val isRest = state.phase == ExercisePhase.REST
     val laneBg by animateColorAsState(if (isRest) colors.surfaceVariant else colors.surface, tween(220), label = "laneBg")
@@ -127,9 +119,6 @@ fun ChartLane(
     val cardSurface = if (isRest) colors.surface else colors.surfaceVariant
     val poseFg = if (isRest) colors.onSurfaceVariant else colors.onSurface
     val textMeasurer = rememberTextMeasurer()
-    val stopLabel = remember(textMeasurer) {
-        textMeasurer.measure("STOP / REST", TextStyle(fontSize = 8.5.sp, fontWeight = FontWeight.Bold))
-    }
     Canvas(modifier.background(laneBg).clipToBounds()) {
         val beatMs = (60_000L / chart.bpm.coerceAtLeast(1)).coerceAtLeast(1L)
         val nowBeats = elapsedMs.value.toFloat() / beatMs
@@ -155,6 +144,15 @@ fun ChartLane(
             }
             if (seg.isRest) {
                 val fgAlpha = (if (active) 0.95f else 0.72f) * fade
+                // 카드 크기에 비례한 px 크기로 재고 너비를 카드 안으로 제한해 시스템 글꼴 배율과 상관없이 넘치지 않게 한다.
+                val stopLabel = textMeasurer.measure(
+                    text = "STOP / REST",
+                    style = TextStyle(fontSize = (side * 0.1f).toSp(), fontWeight = FontWeight.Bold),
+                    overflow = TextOverflow.Clip,
+                    softWrap = false,
+                    maxLines = 1,
+                    constraints = Constraints(maxWidth = (side * 0.9f).toInt()),
+                )
                 drawStopCard(
                     topLeft = Offset(headX, top),
                     side = side,
@@ -213,7 +211,8 @@ fun ChartLane(
                 )
             }
         }
-        val pulse = beatFlash.value
+        val inWorkout = state.startedAtMs > 0L && state.phase == ExercisePhase.PLAYING
+        val pulse = if (inWorkout) (1f - (nowBeats - floor(nowBeats)) / 0.34f).coerceIn(0f, 1f) else 0f
         if (pulse > 0f) {
             val exp = pulse * 3.2.dp.toPx()
             drawRoundRect(colors.primary.copy(alpha = 0.13f * pulse), Offset(judgeX, top), Size(side, side), corner)
@@ -307,7 +306,7 @@ private fun DrawScope.drawStopCard(
     val legW = side * 0.056f
     drawLine(fg, Offset(cx - side * 0.052f, ty + side * 0.49f), Offset(cx - side * 0.052f, ty + side * 0.70f), legW, StrokeCap.Round)
     drawLine(fg, Offset(cx + side * 0.052f, ty + side * 0.49f), Offset(cx + side * 0.052f, ty + side * 0.70f), legW, StrokeCap.Round)
-    val lx = (cx - label.size.width / 2f).coerceAtLeast(topLeft.x + 2f)
+    val lx = cx - label.size.width / 2f
     drawText(label, color = fg, topLeft = Offset(lx, ty + side * 0.76f))
 }
 
