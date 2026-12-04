@@ -1,5 +1,6 @@
 package com.example.prm_project.ui.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,9 @@ import androidx.navigation.compose.rememberNavController
 import com.example.prm_project.data.RecordRepository
 import com.example.prm_project.model.ExerciseRecord
 import com.example.prm_project.ui.result.ExerciseResultScreen
+import java.util.UUID
+
+private const val EXERCISE_ROUTE = "exercise/{workoutId}"
 
 /** 홈, 운동, 결과, 기록 화면을 연결한다. 운동과 기록 화면은 호출자가 제공한다. */
 @Composable
@@ -38,19 +42,27 @@ fun WorkoutNavigation(
                 Text("POSE BEAT", style = MaterialTheme.typography.headlineMedium)
                 Button(
                     onClick = {
-                        state.start(repository)
-                        nav.navigate("exercise")
+                        if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
+                            val workoutId = UUID.randomUUID().toString()
+                            state.start(workoutId, repository)
+                            nav.navigate("exercise/$workoutId") { launchSingleTop = true }
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !state.saving,
+                    enabled = !state.saving && !state.saveFailed,
                 ) { Text("운동 시작") }
-                TextButton(onClick = { nav.navigate("record") }) { Text("운동 기록") }
+                TextButton(
+                    onClick = { nav.navigate("record") { launchSingleTop = true } },
+                    enabled = !state.saving,
+                ) { Text("운동 기록") }
             }
         }
-        composable("exercise") {
+        composable(EXERCISE_ROUTE) { entry ->
+            val workoutId = checkNotNull(entry.arguments?.getString("workoutId"))
+            BackHandler(enabled = state.saving || state.saveFailed) {}
             LaunchedEffect(state.result) {
                 if (state.result != null) nav.navigate("result") {
-                    popUpTo("exercise") { inclusive = true }
+                    popUpTo(EXERCISE_ROUTE) { inclusive = true }
                 }
             }
             Column {
@@ -58,7 +70,13 @@ fun WorkoutNavigation(
                     Text("운동 기록을 저장하지 못했어요")
                     TextButton(onClick = state::retry) { Text("다시 저장") }
                 }
-                Column(Modifier.weight(1f)) { exercise(state::finish) }
+                Column(Modifier.weight(1f)) {
+                    exercise { record ->
+                        // 프로세스 복원 시에도 경로에 저장된 운동 ID로 저장 객체를 준비한다.
+                        state.start(workoutId, repository)
+                        state.finish(workoutId, record)
+                    }
+                }
             }
         }
         composable("result") {
