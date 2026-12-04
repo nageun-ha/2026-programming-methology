@@ -12,6 +12,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -35,16 +40,20 @@ fun WorkoutNavigation(
     state: WorkoutNavigationState = viewModel(),
 ) {
     val nav = rememberNavController()
+    var activeWorkoutId by rememberSaveable { mutableStateOf<String?>(null) }
     val home = { nav.popBackStack("home", inclusive = false); Unit }
     NavHost(nav, startDestination = "home", modifier = modifier) {
         composable("home") {
+            LaunchedEffect(Unit) {
+                activeWorkoutId?.let { nav.navigate("exercise/$it") { launchSingleTop = true } }
+            }
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("POSE BEAT", style = MaterialTheme.typography.headlineMedium)
                 Button(
                     onClick = {
                         if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
                             val workoutId = UUID.randomUUID().toString()
-                            state.start(workoutId, repository)
+                            activeWorkoutId = workoutId
                             nav.navigate("exercise/$workoutId") { launchSingleTop = true }
                         }
                     },
@@ -59,10 +68,21 @@ fun WorkoutNavigation(
         }
         composable(EXERCISE_ROUTE) { entry ->
             val workoutId = checkNotNull(entry.arguments?.getString("workoutId"))
-            BackHandler(enabled = state.saving || state.saveFailed) {}
+            val ready = produceState(false, entry, state, repository) {
+                state.start(workoutId, repository)
+                value = true
+            }.value
+            if (!ready) return@composable
+            BackHandler {
+                if (!state.saving && !state.saveFailed) {
+                    activeWorkoutId = null
+                    nav.popBackStack()
+                }
+            }
             LaunchedEffect(state.result) {
-                if (state.result != null) nav.navigate("result") {
-                    popUpTo(EXERCISE_ROUTE) { inclusive = true }
+                if (state.result != null) {
+                    activeWorkoutId = null
+                    nav.navigate("result") { popUpTo(EXERCISE_ROUTE) { inclusive = true } }
                 }
             }
             Column {
@@ -71,11 +91,7 @@ fun WorkoutNavigation(
                     TextButton(onClick = state::retry) { Text("다시 저장") }
                 }
                 Column(Modifier.weight(1f)) {
-                    exercise { record ->
-                        // 프로세스 복원 시에도 경로에 저장된 운동 ID로 저장 객체를 준비한다.
-                        state.start(workoutId, repository)
-                        state.finish(workoutId, record)
-                    }
+                    exercise { record -> state.finish(workoutId, record) }
                 }
             }
         }
