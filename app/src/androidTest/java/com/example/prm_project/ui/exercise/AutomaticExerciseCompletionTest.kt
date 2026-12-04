@@ -1,5 +1,7 @@
 package com.example.prm_project.ui.exercise
 
+import android.os.SystemClock
+
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.prm_project.data.RecordDatabase
@@ -8,13 +10,15 @@ import com.example.prm_project.judge.RealExerciseSession
 import com.example.prm_project.model.CalibrationConfig
 import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ChartItem
+import com.example.prm_project.model.DetectionState
 import com.example.prm_project.model.Grade
+import com.example.prm_project.model.PoseFrame
 import com.example.prm_project.model.TargetPose
 import com.example.prm_project.ui.result.ExerciseResultRecorder
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -48,12 +52,24 @@ class AutomaticExerciseCompletionTest {
         val date = LocalDate.of(2026, 12, 3)
         try {
             val chart = Chart(bpm, listOf(ChartItem.Pose("a", 2)))
+            val beatMs = 60_000L / chart.bpm
+            var startedAtMs: Long? = null
+            val frames = flow {
+                if (offsetMs > 0) {
+                    // 첫 박자는 프레임 없이 두고, 두 번째 박자는 보정값이 적용되어야 이 프레임을 고른다.
+                    val frameTimeMs = checkNotNull(startedAtMs) + beatMs + offsetMs - 1
+                    emit(PoseFrame(emptyMap(), 1, 1, frameTimeMs, DetectionState.USER_CAUSED_LOSS))
+                }
+            }
             val viewModel = withContext(Dispatchers.Main) {
                 ExerciseViewModel(chart) { scope, exerciseChart ->
                     RealExerciseSession(
-                        scope, emptyFlow(), exerciseChart,
+                        scope, frames, exerciseChart,
                         mapOf("a" to TargetPose("a", "A", emptyMap(), 10f)),
                         CalibrationConfig(poseLatencyOffsetMs = offsetMs),
+                        clock = {
+                            SystemClock.elapsedRealtime().also { if (startedAtMs == null) startedAtMs = it }
+                        },
                         today = { date },
                     )
                 }.also { it.start() }
@@ -65,10 +81,14 @@ class AutomaticExerciseCompletionTest {
             val persisted = repository.recordsBetween(date, date).single()
             val scenario = "BPM=$bpm; offsetMs=$offsetMs"
             assertEquals(scenario, 2, persisted.judgedCount)
-            assertEquals(scenario, 2, persisted.softwareFailCount)
-            assertEquals(scenario, 2, persisted.gradeCounts.getValue(Grade.GREAT))
+            val expectedMisses = if (offsetMs > 0) 1 else 0
+            assertEquals(scenario, 2 - expectedMisses, persisted.softwareFailCount)
+            assertEquals(scenario, 2 - expectedMisses, persisted.successCount)
+            assertEquals(scenario, 2 - expectedMisses, persisted.gradeCounts.getValue(Grade.GREAT))
+            assertEquals(scenario, expectedMisses, persisted.gradeCounts.getValue(Grade.MISS))
             assertEquals(scenario, persisted.judgedCount, persisted.gradeCounts.values.sum())
-            assertEquals(scenario, 120 / bpm, persisted.durationSec)
+            assertEquals(scenario, (chart.items.sumOf { it.beats } * beatMs / 1000).toInt(), persisted.durationSec)
+            assertEquals(scenario, record, persisted)
         } finally {
             database.close()
         }
