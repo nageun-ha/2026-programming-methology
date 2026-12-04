@@ -85,7 +85,7 @@ class FakeExerciseSessionTest {
     }
 
     @Test
-    fun `stop includes zero counts for grades not yet produced`() = runTest {
+    fun `stop은 아직 안 나온 등급도 0회로 포함한다`() = runTest {
         val record = startedSession().stop()
 
         assertEquals(Grade.entries.associateWith { if (it == Grade.PERFECT) 1 else 0 }, record.gradeCounts)
