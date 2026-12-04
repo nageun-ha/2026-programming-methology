@@ -30,6 +30,8 @@ class WorkoutNavigationState : ViewModel() {
      */
     fun start(workoutId: String, repository: RecordRepository) {
         if (activeWorkout?.id == workoutId) return
+        // 재시도 가능한 실패 기록은 성공하기 전까지 다른 운동으로 덮지 않는다.
+        if (saveFailed && pending?.first != workoutId) return
         activeWorkout = Workout(workoutId, ExerciseResultRecorder(repository))
         result = null
         pending = pending?.takeIf { it.first == workoutId }
