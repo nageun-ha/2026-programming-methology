@@ -96,7 +96,8 @@ fun ExerciseLayout(
 
 @Composable
 private fun BeatGradeHeader(chart: Chart, state: ExerciseState, modifier: Modifier = Modifier) {
-    val rest = remember(chart.items, state) { restStatus(chart.items, state) }
+    val segments = remember(chart.items) { groupSegments(chart.items) }
+    val rest = remember(segments, state) { restStatusOf(segments, state) }
     val inSession = state.phase != ExercisePhase.READY && state.phase != ExercisePhase.FINISHED
     var lastShownBeat by rememberSaveable(state.startedAtMs) { mutableIntStateOf(-1) }
     val initial = state.lastResult?.takeIf { state.phase == ExercisePhase.PLAYING && it.beatIndex != lastShownBeat }
@@ -115,24 +116,13 @@ private fun BeatGradeHeader(chart: Chart, state: ExerciseState, modifier: Modifi
         delay(570)
         if (shownResult == res) shownResult = null
     }
-    val visibleResult = shownResult?.takeIf { inSession }
+    val visibleResult = shownResult?.takeIf { state.phase == ExercisePhase.PLAYING }
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        if (visibleResult != null) {
-            Text(
-                text = visibleResult.grade.name,
-                color = LocalGradeColors.current.of(visibleResult.grade),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Black,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = pop.value
-                    scaleY = pop.value
-                },
-            )
-        } else if (rest != null) {
+        if (rest != null) {
             val tone = MaterialTheme.colorScheme.onSurfaceVariant
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("REST", color = tone, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
@@ -147,6 +137,17 @@ private fun BeatGradeHeader(chart: Chart, state: ExerciseState, modifier: Modifi
                     Text("${rest.remainingBeats} $unit", color = tone, style = MaterialTheme.typography.labelMedium)
                 }
             }
+        } else if (visibleResult != null) {
+            Text(
+                text = visibleResult.grade.name,
+                color = LocalGradeColors.current.of(visibleResult.grade),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                },
+            )
         } else {
             Spacer(Modifier)
         }

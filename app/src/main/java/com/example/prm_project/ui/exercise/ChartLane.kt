@@ -37,13 +37,13 @@ internal data class RestStatus(val elapsedBeats: Int, val totalBeats: Int) {
         if (totalBeats <= 0) 0 else ((elapsedBeats + 1) * shown + totalBeats - 1) / totalBeats
 }
 
-internal fun restStatus(items: List<ChartItem>, state: ExerciseState): RestStatus? {
+internal fun restStatusOf(segments: List<LaneSegment>, state: ExerciseState): RestStatus? {
     if (state.phase != ExercisePhase.REST || state.startedAtMs <= 0L) return null
-    val seg = groupSegments(items).firstOrNull {
-        it.isRest && state.beatIndex in it.startBeat until it.endBeat
-    } ?: return null
+    val seg = segments.firstOrNull { it.isRest && state.beatIndex in it.startBeat until it.endBeat } ?: return null
     return RestStatus(state.beatIndex - seg.startBeat, seg.endBeat - seg.startBeat)
 }
+
+internal fun restStatus(items: List<ChartItem>, state: ExerciseState): RestStatus? = restStatusOf(groupSegments(items), state)
 
 /** 연속 동일 자세 또는 2~3동작 주기 반복(2세트 이상)을 하나의 롱노트 묶음으로 합친다. */
 internal fun groupSegments(items: List<ChartItem>): List<LaneSegment> = buildList {
@@ -119,6 +119,7 @@ fun ChartLane(
     val cardSurface = if (isRest) colors.surface else colors.surfaceVariant
     val poseFg = if (isRest) colors.onSurfaceVariant else colors.onSurface
     val textMeasurer = rememberTextMeasurer()
+    val stopLabelCache = remember { arrayOfNulls<Pair<Float, TextLayoutResult>>(1) }
     Canvas(modifier.background(laneBg).clipToBounds()) {
         val beatMs = (60_000L / chart.bpm.coerceAtLeast(1)).coerceAtLeast(1L)
         val nowBeats = elapsedMs.value.toFloat() / beatMs
@@ -145,14 +146,14 @@ fun ChartLane(
             if (seg.isRest) {
                 val fgAlpha = (if (active) 0.95f else 0.72f) * fade
                 // 카드 크기에 비례한 px 크기로 재고 너비를 카드 안으로 제한해 시스템 글꼴 배율과 상관없이 넘치지 않게 한다.
-                val stopLabel = textMeasurer.measure(
+                val stopLabel = stopLabelCache[0]?.takeIf { it.first == side }?.second ?: textMeasurer.measure(
                     text = "STOP / REST",
                     style = TextStyle(fontSize = (side * 0.1f).toSp(), fontWeight = FontWeight.Bold),
                     overflow = TextOverflow.Clip,
                     softWrap = false,
                     maxLines = 1,
                     constraints = Constraints(maxWidth = (side * 0.9f).toInt()),
-                )
+                ).also { stopLabelCache[0] = side to it }
                 drawStopCard(
                     topLeft = Offset(headX, top),
                     side = side,
@@ -280,13 +281,8 @@ private fun DrawScope.drawPoseCard(
 
 /** 신호등 보행자 멈춤 실루엣과 `STOP / REST` 라벨이 담긴 휴식 카드를 그린다 (#33). */
 private fun DrawScope.drawStopCard(
-    topLeft: Offset,
-    side: Float,
-    radius: Float,
-    fill: Color,
-    border: Color,
-    fg: Color,
-    label: TextLayoutResult,
+    topLeft: Offset, side: Float, radius: Float,
+    fill: Color, border: Color, fg: Color, label: TextLayoutResult,
 ) {
     val sz = Size(side, side)
     drawRoundRect(fill, topLeft, sz, CornerRadius(radius))
