@@ -178,7 +178,7 @@ private fun TopBar(progress: Float, isRest: Boolean, onStop: () -> Unit, modifie
         LinearProgressIndicator(
             progress = { progress.coerceIn(0f, 1f) },
             modifier = Modifier.weight(1f).height(4.dp),
-            color = if (isRest) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+            color = if (isRest) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.primary,
             trackColor = Color.White.copy(alpha = 0.25f),
         )
         TextButton(
