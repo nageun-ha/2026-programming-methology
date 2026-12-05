@@ -1,6 +1,5 @@
 package com.example.prm_project.ui.navigation
 
-import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,16 +37,16 @@ class WorkoutNavigationState(private val savedState: SavedStateHandle = SavedSta
         if (saveFailed && pending?.first != workoutId) return
         activeWorkout = Workout(workoutId, ExerciseResultRecorder(repository))
         result = null
-        val failed = savedState.get<Bundle>("failedRecord")
-        if (failed?.getString("id") == workoutId) {
+        val failed = savedState.get<LongArray>("failedRecord:$workoutId")
+        if (failed != null) {
             pending = workoutId to ExerciseRecord(
-                date = LocalDate.ofEpochDay(failed.getLong("date")),
-                durationSec = failed.getInt("duration"),
-                judgedCount = failed.getInt("judged"),
-                successCount = failed.getInt("success"),
-                softwareFailCount = failed.getInt("software"),
+                date = LocalDate.ofEpochDay(failed[0]),
+                durationSec = failed[1].toInt(),
+                judgedCount = failed[2].toInt(),
+                successCount = failed[3].toInt(),
+                softwareFailCount = failed[4].toInt(),
                 gradeCounts = Grade.entries.mapNotNull { grade ->
-                    if (failed.containsKey(grade.name)) grade to failed.getInt(grade.name) else null
+                    failed[5 + grade.ordinal].takeIf { it >= 0 }?.let { grade to it.toInt() }
                 }.toMap(),
             )
             saveFailed = true
@@ -79,7 +78,7 @@ class WorkoutNavigationState(private val savedState: SavedStateHandle = SavedSta
         saveFailed = false
         viewModelScope.launch {
             try {
-                savedState.remove<Bundle>("failedRecord")
+                savedState.remove<LongArray>("failedRecord:${workout.id}")
                 workout.recorder.save(record)
                 if (activeWorkout === workout) {
                     pending = null
@@ -90,15 +89,10 @@ class WorkoutNavigationState(private val savedState: SavedStateHandle = SavedSta
             } catch (error: Exception) {
                 logger.log(Level.SEVERE, "Exercise record save failed", error)
                 if (activeWorkout === workout) {
-                    savedState["failedRecord"] = Bundle().apply {
-                        putString("id", workout.id)
-                        putLong("date", record.date.toEpochDay())
-                        putInt("duration", record.durationSec)
-                        putInt("judged", record.judgedCount)
-                        putInt("success", record.successCount)
-                        putInt("software", record.softwareFailCount)
-                        record.gradeCounts.forEach { (grade, count) -> putInt(grade.name, count) }
-                    }
+                    savedState["failedRecord:${workout.id}"] = longArrayOf(
+                        record.date.toEpochDay(), record.durationSec.toLong(),
+                        record.judgedCount.toLong(), record.successCount.toLong(), record.softwareFailCount.toLong(),
+                    ) + Grade.entries.map { (record.gradeCounts[it] ?: -1).toLong() }.toLongArray()
                     saveFailed = true
                 }
             } finally {
@@ -114,13 +108,14 @@ class WorkoutNavigationState(private val savedState: SavedStateHandle = SavedSta
         if (workout.id == workoutId && !saving) save(workout, record)
     }
 
-    /** 사용자가 명시적으로 포기한 실패 기록을 복원 대상에서도 제거한다. */
-    fun discardFailedRecord() {
-        if (!saveFailed || saving) return
-        savedState.remove<Bundle>("failedRecord")
+    /** 실패 기록을 복원 대상에서도 제거하고 실제로 비운 경우에만 true를 반환한다. */
+    fun discardFailedRecord(): Boolean {
+        if (!saveFailed || saving) return false
+        pending?.first?.let { savedState.remove<LongArray>("failedRecord:$it") }
         pending = null
         activeWorkout = null
         saveFailed = false
+        return true
     }
 
     /** 저장 중인 코루틴이 참조하는 운동별 저장 상태다. */
