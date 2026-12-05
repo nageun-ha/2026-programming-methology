@@ -2,6 +2,7 @@ package com.example.prm_project.ui.record
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,9 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -30,8 +33,7 @@ fun MonthlyBarsScreen(
     modifier: Modifier = Modifier,
 ) {
     require(dailyDurationSec.size == month.lengthOfMonth())
-    require(dailyDurationSec.all { it >= 0 })
-    val maximum = dailyDurationSec.max()
+    val maximum = dailyDurationSec.max().coerceAtLeast(0)
     val colors = MaterialTheme.colorScheme
 
     Column(
@@ -45,23 +47,28 @@ fun MonthlyBarsScreen(
             Text("이번 달 운동 기록 없음")
         } else {
             val quarter = maximum.toBigDecimal().divide(4.toBigDecimal())
-            val secondsFormat = NumberFormat.getNumberInstance()
+            val secondsFormat = NumberFormat.getIntegerInstance()
+            val labelStyle = MaterialTheme.typography.labelMedium
+            val labelHeight = with(LocalDensity.current) { labelStyle.lineHeight.toDp() } + 4.dp
+            val plotHeight = maxOf(160.dp, labelHeight * 4)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(
-                    modifier = Modifier.height(180.dp),
+                    modifier = Modifier.height(plotHeight + labelHeight),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     (4 downTo 0).forEach { step ->
                         val seconds = secondsFormat.format(quarter * step.toBigDecimal())
-                        Text("${seconds}초", style = MaterialTheme.typography.labelMedium)
+                        Box(Modifier.height(labelHeight), contentAlignment = Alignment.CenterStart) {
+                            Text("${seconds}초", style = labelStyle, maxLines = 1)
+                        }
                     }
                 }
                 Column(Modifier.weight(1f)) {
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 10.dp)
-                            .height(160.dp)
+                            .padding(vertical = labelHeight / 2)
+                            .height(plotHeight)
                             .semantics {
                                 contentDescription = dailyDurationSec.mapIndexedNotNull { index, value ->
                                     if (value > 0) "${index + 1}일 ${value}초" else null
@@ -75,7 +82,7 @@ fun MonthlyBarsScreen(
                         val slotWidth = size.width / dailyDurationSec.size
                         val barWidth = slotWidth * 0.72f
                         dailyDurationSec.forEachIndexed { index, value ->
-                            val ratio = (value.toDouble() / maximum).toFloat()
+                            val ratio = (value.coerceAtLeast(0).toDouble() / maximum).toFloat()
                             val height = size.height * ratio
                             drawRect(
                                 color = colors.primary,

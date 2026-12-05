@@ -4,8 +4,6 @@ import com.example.prm_project.model.ExerciseRecord
 import java.time.LocalDate
 import java.time.YearMonth
 
-private val MONTHLY_BAR_VALUE: (ExerciseRecord) -> Long = { it.durationSec.toLong() }
-
 /** 전체 성공 횟수를 전체 판독 횟수로 나눈다. 판독이 없으면 null이다. */
 fun score(records: List<ExerciseRecord>): Double? {
     val judgedCount = records.sumOf { it.judgedCount.toLong() }
@@ -31,7 +29,7 @@ fun monthlyBars(records: List<ExerciseRecord>, month: YearMonth): List<Long> {
     val totals = LongArray(month.lengthOfMonth())
     for (record in records) {
         if (YearMonth.from(record.date) == month) {
-            totals[record.date.dayOfMonth - 1] += MONTHLY_BAR_VALUE(record)
+            totals[record.date.dayOfMonth - 1] += record.durationSec.coerceAtLeast(0).toLong()
         }
     }
     return totals.toList()
