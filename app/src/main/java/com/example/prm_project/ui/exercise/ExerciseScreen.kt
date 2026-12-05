@@ -46,25 +46,28 @@ fun ExerciseScreen(
     viewModel: ExerciseViewModel = viewModel(key = sessionKey, factory = factory),
     framingHint: FramingHint = FramingHint.OK,
     readyDurationMs: Long = DEFAULT_READY_MS,
+    onCancelReady: () -> Unit = {},
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestHint by rememberUpdatedState(framingHint)
-    var readyRemainingMs by remember(viewModel, sessionKey) { mutableLongStateOf(readyDurationMs) }
+    val elapsedMs by viewModel.readyElapsedMs.collectAsStateWithLifecycle()
+    val readyRemainingMs = if (elapsedMs < 0L) 0L else (readyDurationMs - elapsedMs).coerceAtLeast(0L)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(viewModel, state.phase, lifecycle) {
+    LaunchedEffect(viewModel, state.phase, lifecycle, readyDurationMs) {
         if (state.phase != ExercisePhase.READY) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (readyRemainingMs > 0L) {
-                var prev = withFrameMillis { it }
-                while (readyRemainingMs > 0L) {
-                    val now = withFrameMillis { it }
-                    readyRemainingMs = advanceReadyMs(readyRemainingMs, (now - prev).coerceAtMost(100L), latestHint)
-                    prev = now
-                }
+            var prev = withFrameMillis { it }
+            while (viewModel.readyElapsedMs.value in 0L until readyDurationMs) {
+                val now = withFrameMillis { it }
+                val elapsed = viewModel.readyElapsedMs.value
+                if (elapsed < 0L) break
+                val remaining = advanceReadyMs(readyDurationMs - elapsed, (now - prev).coerceAtMost(100L), latestHint)
+                viewModel.readyElapsedMs.value = readyDurationMs - remaining
+                prev = now
             }
-            viewModel.start()
+            if (viewModel.readyElapsedMs.value >= readyDurationMs.coerceAtLeast(0L)) viewModel.start()
         }
     }
     LaunchedEffect(viewModel) { viewModel.finished.collect { latestOnFinished(it) } }
@@ -73,7 +76,14 @@ fun ExerciseScreen(
         chart = viewModel.chart,
         state = state,
         progress = beatProgress(state, viewModel.totalBeats),
-        onStop = viewModel::finish,
+        onStop = {
+            if (viewModel.state.value.phase == ExercisePhase.READY) {
+                viewModel.readyElapsedMs.value = -1L
+                onCancelReady()
+            } else {
+                viewModel.finish()
+            }
+        },
         modifier = modifier,
         framingHint = framingHint,
         readyRemainingMs = readyRemainingMs,
