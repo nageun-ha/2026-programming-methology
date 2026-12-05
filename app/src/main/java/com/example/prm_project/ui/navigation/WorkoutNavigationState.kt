@@ -1,20 +1,24 @@
 package com.example.prm_project.ui.navigation
 
+import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.prm_project.data.RecordRepository
 import com.example.prm_project.model.ExerciseRecord
+import com.example.prm_project.model.Grade
 import com.example.prm_project.ui.result.ExerciseResultRecorder
 import java.util.logging.Level
+import java.time.LocalDate
 import java.util.logging.Logger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
 /** 운동 종료 기록의 저장과 결과 화면 상태를 구성 변경 동안 유지한다. */
-class WorkoutNavigationState : ViewModel() {
+class WorkoutNavigationState(private val savedState: SavedStateHandle = SavedStateHandle()) : ViewModel() {
     var result by mutableStateOf<ExerciseRecord?>(null)
         private set
     var saveFailed by mutableStateOf(false)
@@ -34,6 +38,21 @@ class WorkoutNavigationState : ViewModel() {
         if (saveFailed && pending?.first != workoutId) return
         activeWorkout = Workout(workoutId, ExerciseResultRecorder(repository))
         result = null
+        val failed = savedState.get<Bundle>("failedRecord")
+        if (failed?.getString("id") == workoutId) {
+            pending = workoutId to ExerciseRecord(
+                date = LocalDate.ofEpochDay(failed.getLong("date")),
+                durationSec = failed.getInt("duration"),
+                judgedCount = failed.getInt("judged"),
+                successCount = failed.getInt("success"),
+                softwareFailCount = failed.getInt("software"),
+                gradeCounts = Grade.entries.mapNotNull { grade ->
+                    if (failed.containsKey(grade.name)) grade to failed.getInt(grade.name) else null
+                }.toMap(),
+            )
+            saveFailed = true
+            return
+        }
         pending = pending?.takeIf { it.first == workoutId }
         saveFailed = false
         saving = false
@@ -60,6 +79,7 @@ class WorkoutNavigationState : ViewModel() {
         saveFailed = false
         viewModelScope.launch {
             try {
+                savedState.remove<Bundle>("failedRecord")
                 workout.recorder.save(record)
                 if (activeWorkout === workout) {
                     pending = null
@@ -69,7 +89,18 @@ class WorkoutNavigationState : ViewModel() {
                 throw error
             } catch (error: Exception) {
                 logger.log(Level.SEVERE, "Exercise record save failed", error)
-                if (activeWorkout === workout) saveFailed = true
+                if (activeWorkout === workout) {
+                    savedState["failedRecord"] = Bundle().apply {
+                        putString("id", workout.id)
+                        putLong("date", record.date.toEpochDay())
+                        putInt("duration", record.durationSec)
+                        putInt("judged", record.judgedCount)
+                        putInt("success", record.successCount)
+                        putInt("software", record.softwareFailCount)
+                        record.gradeCounts.forEach { (grade, count) -> putInt(grade.name, count) }
+                    }
+                    saveFailed = true
+                }
             } finally {
                 if (activeWorkout === workout) saving = false
             }
@@ -81,6 +112,15 @@ class WorkoutNavigationState : ViewModel() {
         val workout = activeWorkout ?: return
         val (workoutId, record) = pending ?: return
         if (workout.id == workoutId && !saving) save(workout, record)
+    }
+
+    /** 사용자가 명시적으로 포기한 실패 기록을 복원 대상에서도 제거한다. */
+    fun discardFailedRecord() {
+        if (!saveFailed || saving) return
+        savedState.remove<Bundle>("failedRecord")
+        pending = null
+        activeWorkout = null
+        saveFailed = false
     }
 
     /** 저장 중인 코루틴이 참조하는 운동별 저장 상태다. */

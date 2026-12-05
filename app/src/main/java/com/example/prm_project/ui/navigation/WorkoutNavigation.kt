@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,11 +74,27 @@ fun WorkoutNavigation(
                 value = true
             }.value
             if (!ready) return@composable
+            var confirmDiscard by rememberSaveable { mutableStateOf(false) }
             BackHandler {
-                if (!state.saving && !state.saveFailed) {
+                if (state.saveFailed) {
+                    confirmDiscard = true
+                } else if (!state.saving) {
                     activeWorkoutId = null
                     nav.popBackStack()
                 }
+            }
+            if (confirmDiscard && state.saveFailed) {
+                AlertDialog(
+                    onDismissRequest = { confirmDiscard = false },
+                    title = { Text("저장하지 않고 나갈까요?") },
+                    text = { Text("저장하지 않은 운동 기록은 사라져요.") },
+                    confirmButton = { TextButton(onClick = {
+                        state.discardFailedRecord()
+                        activeWorkoutId = null
+                        home()
+                    }) { Text("나가기") } },
+                    dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("계속하기") } },
+                )
             }
             LaunchedEffect(state.result) {
                 if (state.result != null) {
@@ -89,8 +106,9 @@ fun WorkoutNavigation(
                 if (state.saveFailed) {
                     Text("운동 기록을 저장하지 못했어요")
                     TextButton(onClick = state::retry) { Text("다시 저장") }
+                    TextButton(onClick = { confirmDiscard = true }) { Text("저장하지 않고 나가기") }
                 }
-                Column(Modifier.weight(1f)) {
+                if (!state.saveFailed && !state.saving && state.result == null) Column(Modifier.weight(1f)) {
                     exercise { record -> state.finish(workoutId, record) }
                 }
             }
