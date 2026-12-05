@@ -1,5 +1,6 @@
 package com.example.prm_project.ui.exercise
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -73,10 +74,12 @@ fun ExerciseLayout(
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
     val poseMap = remember { TARGET_POSES.associateBy { it.id } }
+    val isRest = state.phase == ExercisePhase.REST
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(Modifier.fillMaxWidth().weight(0.45f)) {
             cameraContent(Modifier.fillMaxSize())
-            TopBar(progress, onStop, Modifier.align(Alignment.TopCenter))
+            if (isRest) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.22f)))
+            TopBar(progress, isRest, onStop, Modifier.align(Alignment.TopCenter))
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         Box(Modifier.fillMaxWidth().weight(0.55f)) {
@@ -86,13 +89,16 @@ fun ExerciseLayout(
                 modifier = Modifier.fillMaxSize(),
                 poseBones = { id -> poseMap[id]?.boneDirections },
             )
-            BeatGradeHeader(state, Modifier.align(Alignment.TopCenter))
+            BeatGradeHeader(chart, state, Modifier.align(Alignment.TopCenter))
         }
     }
 }
 
+/** 휴식 중에는 판정 등급보다 남은 휴식 박자를 우선 표시한다. */
 @Composable
-private fun BeatGradeHeader(state: ExerciseState, modifier: Modifier = Modifier) {
+private fun BeatGradeHeader(chart: Chart, state: ExerciseState, modifier: Modifier = Modifier) {
+    val segments = remember(chart.items) { groupSegments(chart.items) }
+    val rest = remember(segments, state) { restStatusOf(segments, state) }
     val inSession = state.phase != ExercisePhase.READY && state.phase != ExercisePhase.FINISHED
     var lastShownBeat by rememberSaveable(state.startedAtMs) { mutableIntStateOf(-1) }
     val initial = state.lastResult?.takeIf { state.phase == ExercisePhase.PLAYING && it.beatIndex != lastShownBeat }
@@ -105,19 +111,41 @@ private fun BeatGradeHeader(state: ExerciseState, modifier: Modifier = Modifier)
             return@LaunchedEffect
         }
         lastShownBeat = res.beatIndex
+        if (state.phase != ExercisePhase.PLAYING) {
+            shownResult = null
+            return@LaunchedEffect
+        }
         shownResult = res
         pop.snapTo(1.16f)
         pop.animateTo(1f, tween(180))
         delay(570)
         if (shownResult == res) shownResult = null
     }
-    val visibleResult = shownResult?.takeIf { inSession }
+    LaunchedEffect(state.phase) {
+        if (state.phase != ExercisePhase.PLAYING) shownResult = null
+    }
+    val visibleResult = shownResult?.takeIf { state.phase == ExercisePhase.PLAYING }
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        if (visibleResult != null) {
+        if (rest != null) {
+            val tone = MaterialTheme.colorScheme.onSurfaceVariant
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("REST", color = tone, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val shownDots = rest.totalBeats.coerceAtMost(8)
+                    val filled = rest.filledDots(shownDots)
+                    repeat(shownDots) { idx ->
+                        val dotAlpha = if (idx < filled) 1f else 0.28f
+                        Box(Modifier.size(7.dp).background(tone.copy(alpha = dotAlpha), CircleShape))
+                    }
+                    val unit = if (rest.remainingBeats == 1) "BEAT" else "BEATS"
+                    Text("${rest.remainingBeats} $unit", color = tone, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        } else if (visibleResult != null) {
             Text(
                 text = visibleResult.grade.name,
                 color = LocalGradeColors.current.of(visibleResult.grade),
@@ -142,8 +170,9 @@ private fun BeatGradeHeader(state: ExerciseState, modifier: Modifier = Modifier)
     }
 }
 
+/** 운동 진행률과 종료 버튼을 표시하고 휴식 구간에는 색을 바꾼다. */
 @Composable
-private fun TopBar(progress: Float, onStop: () -> Unit, modifier: Modifier = Modifier) {
+private fun TopBar(progress: Float, isRest: Boolean, onStop: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
@@ -156,7 +185,7 @@ private fun TopBar(progress: Float, onStop: () -> Unit, modifier: Modifier = Mod
         LinearProgressIndicator(
             progress = { progress.coerceIn(0f, 1f) },
             modifier = Modifier.weight(1f).height(4.dp),
-            color = MaterialTheme.colorScheme.primary,
+            color = if (isRest) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.primary,
             trackColor = Color.White.copy(alpha = 0.25f),
         )
         TextButton(
@@ -194,4 +223,21 @@ private fun ExerciseLightPreview() = Prm_projectTheme(darkTheme = false) {
 @Composable
 private fun ExerciseDarkPreview() = Prm_projectTheme(darkTheme = true) {
     ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {})
+}
+
+private val PreviewRestState = ExerciseState.INITIAL.copy(
+    phase = ExercisePhase.REST,
+    startedAtMs = 1L,
+    chartIndex = 2,
+    beatIndex = 6,
+    beatTimeMs = 6_200L,
+    combo = 2,
+)
+
+/** 휴식 안내와 콤보 배치를 밝은 테마와 어두운 테마에서 확인한다. */
+@Preview(name = "Rest Light", widthDp = 360, heightDp = 780)
+@Preview(name = "Rest Dark", widthDp = 360, heightDp = 780, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ExerciseRestPreview() = Prm_projectTheme {
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewRestState, beatProgress(PreviewRestState, 11), onStop = {})
 }
