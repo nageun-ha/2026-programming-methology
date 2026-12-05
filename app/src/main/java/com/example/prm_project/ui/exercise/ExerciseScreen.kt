@@ -19,9 +19,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.prm_project.judge.FakeExerciseSession
+import com.example.prm_project.judge.FramingHint
 import com.example.prm_project.judge.TARGET_POSES
 import com.example.prm_project.model.*
 import com.example.prm_project.ui.theme.LocalGradeColors
@@ -40,11 +44,29 @@ fun ExerciseScreen(
     modifier: Modifier = Modifier,
     sessionKey: String = rememberSaveable { UUID.randomUUID().toString() },
     viewModel: ExerciseViewModel = viewModel(key = sessionKey, factory = factory),
+    framingHint: FramingHint = FramingHint.OK,
+    readyDurationMs: Long = DEFAULT_READY_MS,
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val latestOnFinished by rememberUpdatedState(onFinished)
-    LaunchedEffect(viewModel) { viewModel.start() }
+    val latestHint by rememberUpdatedState(framingHint)
+    var readyRemainingMs by remember(viewModel, sessionKey) { mutableLongStateOf(readyDurationMs) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, state.phase, lifecycle) {
+        if (state.phase != ExercisePhase.READY) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (readyRemainingMs > 0L) {
+                var prev = withFrameMillis { it }
+                while (readyRemainingMs > 0L) {
+                    val now = withFrameMillis { it }
+                    readyRemainingMs = advanceReadyMs(readyRemainingMs, (now - prev).coerceAtMost(100L), latestHint)
+                    prev = now
+                }
+            }
+            viewModel.start()
+        }
+    }
     LaunchedEffect(viewModel) { viewModel.finished.collect { latestOnFinished(it) } }
 
     ExerciseLayout(
@@ -53,6 +75,8 @@ fun ExerciseScreen(
         progress = beatProgress(state, viewModel.totalBeats),
         onStop = viewModel::finish,
         modifier = modifier,
+        framingHint = framingHint,
+        readyRemainingMs = readyRemainingMs,
         cameraContent = cameraContent,
     )
 }
@@ -71,6 +95,8 @@ fun ExerciseLayout(
     progress: Float,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    framingHint: FramingHint = FramingHint.OK,
+    readyRemainingMs: Long = DEFAULT_READY_MS,
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
 ) {
     val poseMap = remember { TARGET_POSES.associateBy { it.id } }
@@ -79,6 +105,7 @@ fun ExerciseLayout(
         Box(Modifier.fillMaxWidth().weight(0.45f)) {
             cameraContent(Modifier.fillMaxSize())
             if (isRest) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.22f)))
+            if (state.phase == ExercisePhase.READY) ReadyOverlay(readyRemainingMs, framingHint)
             TopBar(progress, isRest, onStop, Modifier.align(Alignment.TopCenter))
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -240,4 +267,23 @@ private val PreviewRestState = ExerciseState.INITIAL.copy(
 @Composable
 private fun ExerciseRestPreview() = Prm_projectTheme {
     ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewRestState, beatProgress(PreviewRestState, 11), onStop = {})
+}
+
+@Preview(name = "Ready OK", widthDp = 360, heightDp = 780)
+@Composable
+private fun ExerciseReadyOkPreview() = Prm_projectTheme(darkTheme = false) {
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, ExerciseState.INITIAL, 0f, onStop = {})
+}
+
+@Preview(name = "Ready Paused", widthDp = 360, heightDp = 780)
+@Composable
+private fun ExerciseReadyPausedPreview() = Prm_projectTheme(darkTheme = true) {
+    ExerciseLayout(
+        FakeExerciseSession.DEFAULT_CHART,
+        ExerciseState.INITIAL,
+        0f,
+        onStop = {},
+        framingHint = FramingHint.STEP_BACK,
+        readyRemainingMs = 2_000L,
+    )
 }
