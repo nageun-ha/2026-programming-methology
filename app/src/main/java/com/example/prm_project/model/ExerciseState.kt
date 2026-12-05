@@ -13,6 +13,7 @@ package com.example.prm_project.model
  * @property startedAtMs 운동을 시작한 시각(elapsedRealtime 기준). 시작 전([ExercisePhase.READY])에는 0이다.
  * @property beatTimeMs 운동 시작 기준으로 이번 박자의 시각(ms)
  * @property lastResult 가장 최근 판정. 아직 없으면 null이다.
+ * @property combo 현재 연속 성공([Grade.isSuccess]) 횟수. 실패 등급이 나오면 0이 되고 휴식 중에는 유지된다.
  */
 data class ExerciseState(
     val phase: ExercisePhase,
@@ -21,6 +22,7 @@ data class ExerciseState(
     val startedAtMs: Long,
     val beatTimeMs: Long,
     val lastResult: JudgeResult?,
+    val combo: Int = 0,
 ) {
     companion object {
         /** 운동을 시작하기 전의 상태. */

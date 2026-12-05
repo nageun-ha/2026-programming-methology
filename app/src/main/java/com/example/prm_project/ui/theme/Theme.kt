@@ -8,8 +8,26 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.example.prm_project.model.Grade
+
+@Immutable
+data class GradeColors(val perfect: Color, val great: Color, val bad: Color, val miss: Color) {
+    fun of(grade: Grade): Color = when (grade) {
+        Grade.PERFECT -> perfect
+        Grade.GREAT -> great
+        Grade.BAD -> bad
+        Grade.MISS -> miss
+    }
+}
+
+private val LightGradeColors = GradeColors(LightPerfect, LightGreat, GradeBad, WarningRed)
+private val DarkGradeColors = GradeColors(DarkPerfect, DarkGreat, GradeBad, WarningRed)
+val LocalGradeColors = staticCompositionLocalOf { LightGradeColors }
 
 // surfaceVariant·secondaryContainer는 휴식(REST)·보조 표면, outline·outlineVariant는 카드·구분선 1dp 보더로 쓴다.
 private val DarkColorScheme = darkColorScheme(
@@ -99,9 +117,12 @@ fun Prm_projectTheme(
         else -> LightColorScheme
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    val gradeColors = if (darkTheme) DarkGradeColors else LightGradeColors
+    CompositionLocalProvider(LocalGradeColors provides gradeColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content,
+        )
+    }
 }

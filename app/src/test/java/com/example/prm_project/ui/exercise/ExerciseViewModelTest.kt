@@ -85,4 +85,33 @@ class ExerciseViewModelTest {
         badVm.start()
         assertEquals(0, badRec.await().judgedCount)
     }
+
+    @Test
+    fun `콤보는 세션이 판정마다 직접 세어 휴식 중 유지되고 MISS에서 초기화된다`() = runTest(dispatcher) {
+        val (vm, _) = newViewModel()
+        val combos = mutableListOf<Int>()
+        vm.start()
+        for (beat in 0..7) {
+            if (beat > 0) advanceTimeBy(1_000L)
+            runCurrent()
+            combos.add(vm.state.value.combo)
+        }
+        assertEquals(listOf(1, 2, 0, 0, 1, 2, 2, 2), combos)
+        vm.finish()
+    }
+
+    @Test
+    fun `RealExerciseSession은 판정 결과에 따라 박자별 콤보를 갱신한다`() = runTest(dispatcher) {
+        val frames = MutableSharedFlow<PoseFrame>(extraBufferCapacity = 8)
+        val poses = mapOf("a" to TargetPose("a", "A", emptyMap(), 10f))
+        val real = RealExerciseSession(backgroundScope, frames, Chart(60, listOf(ChartItem.Pose("a", 4))), poses, clock = { testScheduler.currentTime }, today = { today })
+        real.start()
+        runCurrent()
+        val t0 = real.state.value.startedAtMs
+        val detections = listOf(DetectionState.SOFTWARE_LOSS, DetectionState.SOFTWARE_LOSS, DetectionState.USER_CAUSED_LOSS, DetectionState.SOFTWARE_LOSS)
+        detections.forEachIndexed { beat, d -> frames.tryEmit(PoseFrame(emptyMap(), 1, 1, t0 + beat * 1_000L, d)) }
+        val combos = (0..3).map { beat -> if (beat > 0) advanceTimeBy(1_000L); runCurrent(); real.state.value.combo }
+        assertEquals(listOf(1, 2, 0, 1), combos)
+        real.stop()
+    }
 }

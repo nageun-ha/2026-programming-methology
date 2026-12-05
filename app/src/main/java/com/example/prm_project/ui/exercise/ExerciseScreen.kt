@@ -1,5 +1,7 @@
 package com.example.prm_project.ui.exercise
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -9,8 +11,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -18,12 +22,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.prm_project.judge.FakeExerciseSession
 import com.example.prm_project.judge.TARGET_POSES
-import com.example.prm_project.model.Chart
-import com.example.prm_project.model.ExercisePhase
-import com.example.prm_project.model.ExerciseRecord
-import com.example.prm_project.model.ExerciseState
+import com.example.prm_project.model.*
+import com.example.prm_project.ui.theme.LocalGradeColors
 import com.example.prm_project.ui.theme.Prm_projectTheme
 import java.util.UUID
+import kotlinx.coroutines.delay
 
 /**
  * 운동 화면. 위 45% 카메라 슬롯(#19), 아래 55% 채보 영역(#30)으로 나눈다 (#90).
@@ -76,12 +79,66 @@ fun ExerciseLayout(
             TopBar(progress, onStop, Modifier.align(Alignment.TopCenter))
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-        ChartLane(
-            chart = chart,
-            state = state,
-            modifier = Modifier.fillMaxWidth().weight(0.55f),
-            poseBones = { id -> poseMap[id]?.boneDirections },
-        )
+        Box(Modifier.fillMaxWidth().weight(0.55f)) {
+            ChartLane(
+                chart = chart,
+                state = state,
+                modifier = Modifier.fillMaxSize(),
+                poseBones = { id -> poseMap[id]?.boneDirections },
+            )
+            BeatGradeHeader(state, Modifier.align(Alignment.TopCenter))
+        }
+    }
+}
+
+@Composable
+private fun BeatGradeHeader(state: ExerciseState, modifier: Modifier = Modifier) {
+    val inSession = state.phase != ExercisePhase.READY && state.phase != ExercisePhase.FINISHED
+    var lastShownBeat by rememberSaveable(state.startedAtMs) { mutableIntStateOf(-1) }
+    val initial = state.lastResult?.takeIf { state.phase == ExercisePhase.PLAYING && it.beatIndex != lastShownBeat }
+    var shownResult by remember(state.startedAtMs) { mutableStateOf(initial) }
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(state.lastResult) {
+        val res = state.lastResult ?: return@LaunchedEffect
+        if (res.beatIndex == lastShownBeat) {
+            shownResult = null
+            return@LaunchedEffect
+        }
+        lastShownBeat = res.beatIndex
+        shownResult = res
+        pop.snapTo(1.16f)
+        pop.animateTo(1f, tween(180))
+        delay(570)
+        if (shownResult == res) shownResult = null
+    }
+    val visibleResult = shownResult?.takeIf { inSession }
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (visibleResult != null) {
+            Text(
+                text = visibleResult.grade.name,
+                color = LocalGradeColors.current.of(visibleResult.grade),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                },
+            )
+        } else {
+            Spacer(Modifier)
+        }
+        if (inSession && state.combo > 0) {
+            Text(
+                text = "${state.combo} COMBO",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 
@@ -123,16 +180,18 @@ private val PreviewState = ExerciseState.INITIAL.copy(
     startedAtMs = 1L,
     beatIndex = 4,
     beatTimeMs = 4_500L,
+    lastResult = JudgeResult("fake_b", Grade.PERFECT, false, 4, 4_000L),
+    combo = 3,
 )
 
 @Preview(name = "Light", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseLightPreview() = Prm_projectTheme(darkTheme = false) {
-    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, progress = beatProgress(PreviewState, 11), onStop = {})
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {})
 }
 
 @Preview(name = "Dark", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseDarkPreview() = Prm_projectTheme(darkTheme = true) {
-    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, progress = beatProgress(PreviewState, 11), onStop = {})
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {})
 }
