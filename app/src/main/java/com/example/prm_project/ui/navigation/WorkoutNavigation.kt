@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,7 +62,27 @@ fun WorkoutNavigation(
         }
         composable(EXERCISE_ROUTE) { entry ->
             val workoutId = checkNotNull(entry.arguments?.getString("workoutId"))
-            BackHandler(enabled = state.saving || state.saveFailed) {}
+            val discardingFailure = state.saveFailed
+            val confirmDiscard = remember(discardingFailure) { mutableStateOf(false) }
+            BackHandler {
+                if (!state.saving && state.result == null) confirmDiscard.value = true
+            }
+            if (confirmDiscard.value && !state.saving && state.result == null) {
+                AlertDialog(
+                    onDismissRequest = { confirmDiscard.value = false },
+                    title = { Text(if (discardingFailure) "저장하지 않고 나갈까요?" else "운동을 그만할까요?") },
+                    text = { Text("지금 나가면 이 운동 기록은 저장되지 않아요.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmDiscard.value = false
+                            val canLeave = if (discardingFailure) state.discardFailedRecord()
+                                else !state.saving && !state.saveFailed && state.result == null
+                            if (canLeave) home()
+                        }) { Text("나가기") }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmDiscard.value = false }) { Text("계속하기") } },
+                )
+            }
             LaunchedEffect(state.result) {
                 if (state.result != null) nav.navigate("result") {
                     popUpTo(EXERCISE_ROUTE) { inclusive = true }
@@ -69,6 +92,7 @@ fun WorkoutNavigation(
                 if (state.saveFailed) {
                     Text("운동 기록을 저장하지 못했어요")
                     TextButton(onClick = state::retry) { Text("다시 저장") }
+                    TextButton(onClick = { confirmDiscard.value = true }) { Text("저장하지 않고 나가기") }
                 }
                 Column(Modifier.weight(1f)) {
                     exercise { record ->

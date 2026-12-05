@@ -83,6 +83,15 @@ class WorkoutNavigationState : ViewModel() {
         if (workout.id == workoutId && !saving) save(workout, record)
     }
 
+    /** 실패 기록을 실제로 비운 경우에만 true를 반환한다. */
+    fun discardFailedRecord(): Boolean {
+        if (!saveFailed || saving) return false
+        pending = null
+        activeWorkout = null
+        saveFailed = false
+        return true
+    }
+
     /** 저장 중인 코루틴이 참조하는 운동별 저장 상태다. */
     private class Workout(val id: String, val recorder: ExerciseResultRecorder)
 
