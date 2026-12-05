@@ -111,6 +111,10 @@ private fun BeatGradeHeader(chart: Chart, state: ExerciseState, modifier: Modifi
             return@LaunchedEffect
         }
         lastShownBeat = res.beatIndex
+        if (state.phase != ExercisePhase.PLAYING) {
+            shownResult = null
+            return@LaunchedEffect
+        }
         shownResult = res
         pop.snapTo(1.16f)
         pop.animateTo(1f, tween(180))
