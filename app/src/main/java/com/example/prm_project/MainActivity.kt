@@ -6,7 +6,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.example.prm_project.data.RecordDatabase
@@ -15,6 +14,7 @@ import com.example.prm_project.judge.FakeExerciseSession
 import com.example.prm_project.ui.exercise.ExerciseScreen
 import com.example.prm_project.ui.exercise.ExerciseViewModel
 import com.example.prm_project.ui.navigation.WorkoutNavigation
+import com.example.prm_project.ui.record.ExerciseGrassRoute
 import com.example.prm_project.ui.theme.Prm_projectTheme
 
 /** 홈에서 운동, 결과, 기록 화면으로 이동하는 앱 진입점이다. */
@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
                     WorkoutNavigation(
                         repository = repository,
                         exercise = { onFinished -> ExerciseScreen(factory, onFinished) },
-                        records = { Text("운동 기록") },
+                        records = { ExerciseGrassRoute(repository) },
                         modifier = Modifier.padding(padding),
                     )
                 }
