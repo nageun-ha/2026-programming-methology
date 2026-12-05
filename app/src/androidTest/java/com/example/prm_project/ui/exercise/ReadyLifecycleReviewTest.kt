@@ -17,6 +17,24 @@ import org.junit.Test
 class ReadyLifecycleReviewTest {
     @get:Rule val compose = createComposeRule()
 
+    /** 준비 설정을 바꾸면 같은 화면에서도 남은 초 표시가 갱신된다. */
+    @Test fun updatedDurationChangesRemainingTime() {
+        compose.mainClock.autoAdvance = false
+        val duration = mutableStateOf(3_000L)
+        val factory = ExerciseViewModel.factory(FakeExerciseSession.DEFAULT_CHART) { scope, chart ->
+            FakeExerciseSession(scope, chart = chart)
+        }
+        compose.setContent {
+            ExerciseScreen(factory, onFinished = {}, framingHint = FramingHint.STEP_BACK,
+                readyDurationMs = duration.value)
+        }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("3").assertIsDisplayed()
+        compose.runOnIdle { duration.value = 5_000L }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("5").assertIsDisplayed()
+    }
+
     /** 화면을 제거한 뒤 같은 운동으로 복원해도 남은 시간이 이어진다. */
     @Test
     fun recreatedScreenKeepsRemainingTime() {

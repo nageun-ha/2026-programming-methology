@@ -52,23 +52,22 @@ fun ExerciseScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestHint by rememberUpdatedState(framingHint)
-    val savedRemainingMs by viewModel.readyRemainingMs.collectAsStateWithLifecycle()
-    val readyRemainingMs = savedRemainingMs ?: readyDurationMs
+    val elapsedMs by viewModel.readyElapsedMs.collectAsStateWithLifecycle()
+    val readyRemainingMs = if (elapsedMs < 0L) 0L else (readyDurationMs - elapsedMs).coerceAtLeast(0L)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(viewModel, state.phase, lifecycle, readyDurationMs) {
         if (state.phase != ExercisePhase.READY) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var prev = withFrameMillis { it }
-            var remaining = viewModel.readyRemainingMs.value ?: readyDurationMs
-            while (remaining > 0L) {
+            while (viewModel.readyElapsedMs.value in 0L until readyDurationMs) {
                 val now = withFrameMillis { it }
-                remaining = viewModel.readyRemainingMs.value ?: remaining
-                if (remaining < 0L) break
-                remaining = advanceReadyMs(remaining, (now - prev).coerceAtMost(100L), latestHint)
-                viewModel.readyRemainingMs.value = remaining
+                val elapsed = viewModel.readyElapsedMs.value
+                if (elapsed < 0L) break
+                val remaining = advanceReadyMs(readyDurationMs - elapsed, (now - prev).coerceAtMost(100L), latestHint)
+                viewModel.readyElapsedMs.value = readyDurationMs - remaining
                 prev = now
             }
-            if (remaining == 0L) viewModel.start()
+            if (viewModel.readyElapsedMs.value >= readyDurationMs.coerceAtLeast(0L)) viewModel.start()
         }
     }
     LaunchedEffect(viewModel) { viewModel.finished.collect { latestOnFinished(it) } }
@@ -79,7 +78,7 @@ fun ExerciseScreen(
         progress = beatProgress(state, viewModel.totalBeats),
         onStop = {
             if (viewModel.state.value.phase == ExercisePhase.READY) {
-                viewModel.readyRemainingMs.value = -1L
+                viewModel.readyElapsedMs.value = -1L
                 onCancelReady()
             } else {
                 viewModel.finish()

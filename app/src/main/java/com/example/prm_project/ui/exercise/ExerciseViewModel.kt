@@ -18,8 +18,8 @@ class ExerciseViewModel(
     private val session = createSession(viewModelScope, chart)
     val state: StateFlow<ExerciseState> = session.state
     val totalBeats: Int = chart.items.sumOf { it.beats }
-    /** 준비 시간은 같은 ViewModel에서 유지하고, 음수는 준비 취소를 뜻한다. */
-    internal val readyRemainingMs = MutableStateFlow<Long?>(null)
+    /** 이미 채운 준비 시간은 같은 ViewModel에서 유지하고, 음수는 취소를 뜻한다. */
+    internal val readyElapsedMs = MutableStateFlow(0L)
 
     private var stopped = false
     private val _finished = Channel<ExerciseRecord>(Channel.BUFFERED)
