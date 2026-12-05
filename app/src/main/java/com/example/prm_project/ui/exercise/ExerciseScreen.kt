@@ -121,6 +121,9 @@ private fun BeatGradeHeader(chart: Chart, state: ExerciseState, modifier: Modifi
         delay(570)
         if (shownResult == res) shownResult = null
     }
+    LaunchedEffect(state.phase) {
+        if (state.phase != ExercisePhase.PLAYING) shownResult = null
+    }
     val visibleResult = shownResult?.takeIf { state.phase == ExercisePhase.PLAYING }
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),

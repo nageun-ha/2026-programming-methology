@@ -43,6 +43,24 @@ class BeatGradeHeaderRestTest {
         rule.onNodeWithText("GREAT").assertDoesNotExist()
     }
 
+    /** 180 BPM에서 휴식 직전에 받은 판정이 1박자 휴식 뒤 다시 보이지 않는지 확인한다. */
+    @Test
+    fun resultShownBeforeShortRestIsNotShownAfterResume() {
+        val chart = Chart(180, listOf(ChartItem.Pose("squat", 6), ChartItem.Rest(1), ChartItem.Pose("squat", 2)))
+        var state by mutableStateOf(ExerciseState.INITIAL.copy(phase = ExercisePhase.PLAYING, startedAtMs = 1L, beatIndex = 5))
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Prm_projectTheme { ExerciseLayout(chart, state, progress = 0.6f, onStop = {}) } }
+
+        rule.runOnUiThread { state = state.copy(lastResult = JudgeResult("squat", Grade.GREAT, false, 5, 1_667L)) }
+        rule.mainClock.advanceTimeBy(333)
+        rule.runOnUiThread { state = state.copy(phase = ExercisePhase.REST, chartIndex = 1, beatIndex = 6) }
+        rule.mainClock.advanceTimeBy(334)
+        rule.runOnUiThread { state = state.copy(phase = ExercisePhase.PLAYING, chartIndex = 2, beatIndex = 7) }
+        rule.mainClock.advanceTimeBy(30)
+
+        rule.onNodeWithText("GREAT").assertDoesNotExist()
+    }
+
     /** 진행 중 도착한 판정은 그대로 표시되는지 확인한다. */
     @Test
     fun resultArrivingWhilePlayingIsShown() {
