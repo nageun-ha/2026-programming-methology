@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,7 +62,19 @@ fun WorkoutNavigation(
         }
         composable(EXERCISE_ROUTE) { entry ->
             val workoutId = checkNotNull(entry.arguments?.getString("workoutId"))
-            BackHandler(enabled = state.saving || state.saveFailed) {}
+            val confirmDiscard = rememberSaveable { mutableStateOf(false) }
+            BackHandler(enabled = state.saving || state.saveFailed) {
+                if (state.saveFailed) confirmDiscard.value = true
+            }
+            if (confirmDiscard.value && state.saveFailed) {
+                AlertDialog(
+                    onDismissRequest = { confirmDiscard.value = false },
+                    title = { Text("저장하지 않고 나갈까요?") },
+                    text = { Text("저장하지 않은 운동 기록은 사라져요.") },
+                    confirmButton = { TextButton(onClick = { state.discardFailedRecord(); home() }) { Text("나가기") } },
+                    dismissButton = { TextButton(onClick = { confirmDiscard.value = false }) { Text("계속하기") } },
+                )
+            }
             LaunchedEffect(state.result) {
                 if (state.result != null) nav.navigate("result") {
                     popUpTo(EXERCISE_ROUTE) { inclusive = true }
@@ -69,6 +84,7 @@ fun WorkoutNavigation(
                 if (state.saveFailed) {
                     Text("운동 기록을 저장하지 못했어요")
                     TextButton(onClick = state::retry) { Text("다시 저장") }
+                    TextButton(onClick = { confirmDiscard.value = true }) { Text("저장하지 않고 나가기") }
                 }
                 Column(Modifier.weight(1f)) {
                     exercise { record ->
