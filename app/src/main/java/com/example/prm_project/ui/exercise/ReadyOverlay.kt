@@ -25,8 +25,11 @@ internal fun framingMessage(hint: FramingHint): String = when (hint) {
     FramingHint.LOW_LIGHT -> "주변이 어둡거나 가려져 있어요"
 }
 
+/** 한 프레임에서 줄일 수 있는 최대 시간. 백그라운드 복귀 직후 첫 프레임의 큰 간격이 카운트다운을 건너뛰지 않게 한다. */
+internal const val MAX_READY_FRAME_MS = 500L
+
 internal fun advanceReadyMs(remainingMs: Long, deltaMs: Long, hint: FramingHint): Long =
-    if (hint == FramingHint.OK) (remainingMs - deltaMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+    if (hint == FramingHint.OK) (remainingMs - deltaMs.coerceIn(0L, MAX_READY_FRAME_MS)).coerceAtLeast(0L)
     else remainingMs.coerceAtLeast(0L)
 
 internal fun readyDisplaySeconds(remainingMs: Long): Int =

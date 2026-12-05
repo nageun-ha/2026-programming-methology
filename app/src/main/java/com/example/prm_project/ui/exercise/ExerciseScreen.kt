@@ -51,10 +51,8 @@ fun ExerciseScreen(
     var readyRemainingMs by rememberSaveable(sessionKey) { mutableLongStateOf(readyDurationMs) }
     LaunchedEffect(viewModel, state.phase) {
         if (state.phase != ExercisePhase.READY) return@LaunchedEffect
-        if (readyRemainingMs <= 0L) {
-            viewModel.start()
-            return@LaunchedEffect
-        }
+        // 프로세스가 종료된 뒤 새 ViewModel로 복원되면 저장된 남은 시간이 0일 수 있으니 준비를 다시 한다.
+        if (readyRemainingMs <= 0L) readyRemainingMs = readyDurationMs
         var prev = withFrameMillis { it }
         while (readyRemainingMs > 0L) {
             val now = withFrameMillis { it }
