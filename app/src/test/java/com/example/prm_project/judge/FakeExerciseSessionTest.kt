@@ -78,8 +78,18 @@ class FakeExerciseSessionTest {
 
         assertEquals(results.size, record.judgedCount)
         assertEquals(results.count { it.grade.isSuccess }, record.successCount)
+        assertEquals(mapOf(Grade.PERFECT to 3, Grade.GREAT to 2, Grade.BAD to 2, Grade.MISS to 2), record.gradeCounts)
+        assertEquals(record.judgedCount, record.gradeCounts.values.sum())
         assertEquals(11, record.durationSec)
         assertEquals(TODAY, record.date)
+    }
+
+    @Test
+    fun `stop은 아직 안 나온 등급도 0회로 포함한다`() = runTest {
+        val record = startedSession().stop()
+
+        assertEquals(Grade.entries.associateWith { if (it == Grade.PERFECT) 1 else 0 }, record.gradeCounts)
+        assertEquals(record.judgedCount, record.gradeCounts.values.sum())
     }
 
     @Test
