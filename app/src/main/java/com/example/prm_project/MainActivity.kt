@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -38,7 +39,7 @@ class MainActivity : ComponentActivity() {
                         repository = repository,
                         exercise = { onFinished -> ExerciseScreen(factory, onFinished) },
                         records = { ExerciseGrassRoute(repository) },
-                        modifier = Modifier.padding(padding),
+                        modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                     )
                 }
             }

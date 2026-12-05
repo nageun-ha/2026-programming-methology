@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -74,24 +75,24 @@ fun WorkoutNavigation(
                 value = true
             }.value
             if (!ready) return@composable
-            var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+            val discardingFailure = state.saveFailed
+            var confirmDiscard by remember(discardingFailure) { mutableStateOf(false) }
             BackHandler {
-                if (state.saveFailed) {
-                    confirmDiscard = true
-                } else if (!state.saving) {
-                    activeWorkoutId = null
-                    nav.popBackStack()
-                }
+                if (!state.saving && state.result == null) confirmDiscard = true
             }
-            if (confirmDiscard && state.saveFailed) {
+            if (confirmDiscard && !state.saving && state.result == null) {
                 AlertDialog(
                     onDismissRequest = { confirmDiscard = false },
-                    title = { Text("저장하지 않고 나갈까요?") },
-                    text = { Text("저장하지 않은 운동 기록은 사라져요.") },
+                    title = { Text(if (discardingFailure) "저장하지 않고 나갈까요?" else "운동을 그만할까요?") },
+                    text = { Text("지금 나가면 이 운동 기록은 저장되지 않아요.") },
                     confirmButton = { TextButton(onClick = {
-                        state.discardFailedRecord()
-                        activeWorkoutId = null
-                        home()
+                        confirmDiscard = false
+                        val canLeave = if (discardingFailure) state.discardFailedRecord()
+                            else !state.saving && !state.saveFailed && state.result == null
+                        if (canLeave) {
+                            activeWorkoutId = null
+                            home()
+                        }
                     }) { Text("나가기") } },
                     dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("계속하기") } },
                 )
