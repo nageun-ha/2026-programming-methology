@@ -48,7 +48,8 @@ class CameraPoseSource(
     private val output = MutableSharedFlow<PoseFrame>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val frames: Flow<PoseFrame> = output
 
-    private val classifier = DetectionClassifier() // 결과 콜백 스레드 하나에서만 쓴다
+    private var classifier = DetectionClassifier() // 결과 콜백 스레드 하나에서만 쓰고 바꾼다
+    private var lastResultMs = -1L // 결과 콜백 스레드 하나에서만 쓴다
     private val closed = AtomicBoolean(false)
     @Volatile private var lastFrame: PoseFrame? = null
     private var lastTimestampMs = -1L
@@ -87,6 +88,12 @@ class CameraPoseSource(
             RawLandmark(index, point.x() * input.width, point.y() * input.height, likelihood)
         }
         val timestampMs = result.timestampMs()
+        if (isReconnect(lastResultMs, timestampMs)) {
+            // 카메라가 꺼졌다 다시 연결됐다. 꺼지기 전 관절로 SOFTWARE_LOSS를 내지 않도록 처음부터 센다(#81 리뷰).
+            classifier = DetectionClassifier()
+            lastFrame = null
+        }
+        lastResultMs = timestampMs
         if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "latency=${clock() - timestampMs}ms") // 받은 순간부터 결과까지
         val classified = classifier.classify(mapper.map(raw), timestampMs)
         emit(
@@ -119,6 +126,13 @@ class CameraPoseSource(
         const val MODEL = "pose_landmarker_full.task"
     }
 }
+
+/** 카메라를 다시 연결했다고 볼 결과 간격. 분석은 초당 수십 장이라 이만큼 비면 카메라가 꺼져 있던 것이다. */
+internal const val RECONNECT_GAP_MS = 1000L
+
+/** 직전 결과([previousMs], 없으면 음수)와 이번 결과 사이가 [RECONNECT_GAP_MS]를 넘으면 새 연결이다. */
+internal fun isReconnect(previousMs: Long, timestampMs: Long): Boolean =
+    previousMs >= 0 && timestampMs - previousMs > RECONNECT_GAP_MS
 
 /** CameraX `rotationDegrees`만큼 시계 방향으로 돌린 비트맵. 0이면 그대로 돌려준다. */
 private fun Bitmap.rotated(degrees: Int): Bitmap =
