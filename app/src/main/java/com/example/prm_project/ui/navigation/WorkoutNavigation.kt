@@ -14,7 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,7 +62,7 @@ fun WorkoutNavigation(
         }
         composable(EXERCISE_ROUTE) { entry ->
             val workoutId = checkNotNull(entry.arguments?.getString("workoutId"))
-            val confirmDiscard = rememberSaveable { mutableStateOf(false) }
+            val confirmDiscard = remember(state.saveFailed) { mutableStateOf(false) }
             BackHandler(enabled = state.saving || state.saveFailed) {
                 if (state.saveFailed) confirmDiscard.value = true
             }
@@ -71,7 +71,12 @@ fun WorkoutNavigation(
                     onDismissRequest = { confirmDiscard.value = false },
                     title = { Text("저장하지 않고 나갈까요?") },
                     text = { Text("저장하지 않은 운동 기록은 사라져요.") },
-                    confirmButton = { TextButton(onClick = { state.discardFailedRecord(); home() }) { Text("나가기") } },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmDiscard.value = false
+                            if (state.discardFailedRecord()) home()
+                        }) { Text("나가기") }
+                    },
                     dismissButton = { TextButton(onClick = { confirmDiscard.value = false }) { Text("계속하기") } },
                 )
             }
