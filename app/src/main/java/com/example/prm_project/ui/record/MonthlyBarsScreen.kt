@@ -75,8 +75,8 @@ fun MonthlyBarsScreen(
                                 }.joinToString(", ")
                             },
                     ) {
-                        for (quarter in 0..4) {
-                            val y = size.height * quarter / 4
+                        for (tickIndex in 0..4) {
+                            val y = size.height * tickIndex / 4
                             drawLine(colors.outlineVariant, Offset(0f, y), Offset(size.width, y))
                         }
                         val slotWidth = size.width / dailyDurationSec.size
