@@ -62,19 +62,22 @@ fun WorkoutNavigation(
         }
         composable(EXERCISE_ROUTE) { entry ->
             val workoutId = checkNotNull(entry.arguments?.getString("workoutId"))
-            val confirmDiscard = remember(state.saveFailed) { mutableStateOf(false) }
-            BackHandler(enabled = state.saving || state.saveFailed) {
-                if (state.saveFailed) confirmDiscard.value = true
+            val discardingFailure = state.saveFailed
+            val confirmDiscard = remember(discardingFailure) { mutableStateOf(false) }
+            BackHandler {
+                if (!state.saving && state.result == null) confirmDiscard.value = true
             }
-            if (confirmDiscard.value && state.saveFailed) {
+            if (confirmDiscard.value && !state.saving && state.result == null) {
                 AlertDialog(
                     onDismissRequest = { confirmDiscard.value = false },
-                    title = { Text("저장하지 않고 나갈까요?") },
-                    text = { Text("저장하지 않은 운동 기록은 사라져요.") },
+                    title = { Text(if (discardingFailure) "저장하지 않고 나갈까요?" else "운동을 그만할까요?") },
+                    text = { Text("지금 나가면 이 운동 기록은 저장되지 않아요.") },
                     confirmButton = {
                         TextButton(onClick = {
                             confirmDiscard.value = false
-                            if (state.discardFailedRecord()) home()
+                            val canLeave = if (discardingFailure) state.discardFailedRecord()
+                                else !state.saving && !state.saveFailed && state.result == null
+                            if (canLeave) home()
                         }) { Text("나가기") }
                     },
                     dismissButton = { TextButton(onClick = { confirmDiscard.value = false }) { Text("계속하기") } },
