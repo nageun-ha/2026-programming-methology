@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  * - 박자는 `startedAtMs + beatTimeMs` 시각에 맞춰 시작한다. 처리 시간이 다음 박자로 쌓이지 않는다.
  * - 휴식 박자에는 판정하지 않는다.
  *
- * @param frames 포즈 인식 프레임. PoseSource(#10)가 생기기 전이라 Flow를 직접 받는다.
+ * @param frames 포즈 인식 프레임. [com.example.prm_project.pose.PoseSource.frames]를 넘긴다.
  * @param poses 키는 [TargetPose.id]. 채보의 모든 poseId가 들어 있어야 한다.
  */
 class RealExerciseSession(

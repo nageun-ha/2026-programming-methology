@@ -1,5 +1,6 @@
 package com.example.prm_project.pose
 
+import androidx.camera.core.ImageAnalysis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,8 @@ import kotlinx.coroutines.flow.Flow
  * 전면 카메라 미리보기 위에 [frames]의 스켈레톤을 겹쳐 그린다. ③은 이 Composable을 배치만 한다.
  *
  * 감지 상태가 DETECTED가 아니면 스켈레톤을 흐리게 그린다. 관절이 없으면 아무것도 그리지 않는다.
+ * 실제 카메라는 [CameraPoseSource.analyzer]를 [analyzer]로 넘긴다. [FakePoseSource]면 넘기지 않는다.
+ *
  * [guideDirections](목표 자세의 뼈 방향, #37)가 있으면 프레임마다 사용자 체형에 맞춘 가이드를 계산해 사용자 스켈레톤 아래에
  * 흰색으로 그린다. 같은 프레임에서 계산하므로 두 스켈레톤이 어긋난 프레임에 맞춰지지 않는다.
  *
@@ -36,11 +39,16 @@ import kotlinx.coroutines.flow.Flow
  * - [GuidePoseBuilder]는 이 Composable마다 하나를 쓰고, [guideDirections]가 null인 동안에도 버리지 않는다.
  */
 @Composable
-fun PoseCameraView(frames: Flow<PoseFrame>, modifier: Modifier = Modifier, guideDirections: Map<Bone, Float>? = null) {
+fun PoseCameraView(
+    frames: Flow<PoseFrame>,
+    modifier: Modifier = Modifier,
+    analyzer: ImageAnalysis.Analyzer? = null,
+    guideDirections: Map<Bone, Float>? = null,
+) {
     val frame by frames.collectAsStateWithLifecycle(initialValue = null)
     val builder = remember { GuidePoseBuilder() }
     Box(modifier) {
-        CameraPreview(Modifier.fillMaxSize())
+        CameraPreview(Modifier.fillMaxSize(), analyzer)
         frame?.let { SkeletonOverlay(it, guideDirections, builder, Modifier.fillMaxSize()) }
     }
 }
