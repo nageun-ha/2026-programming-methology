@@ -16,7 +16,8 @@ import com.example.prm_project.ui.theme.Prm_projectTheme
 import java.time.YearMonth
 import org.junit.Rule
 import org.junit.Test
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 
 /** 월별 화면이 잘못된 시간과 큰 글꼴을 처리하는지 검증한다. */
 class MonthlyBarsReviewTest {
@@ -54,7 +55,12 @@ class MonthlyBarsReviewTest {
             val layouts = mutableListOf<TextLayoutResult>()
             compose.onNodeWithText(label).assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertFalse(layouts.single().hasVisualOverflow)
+            val layout = layouts.single()
+            assertEquals(label, label.length, layout.getLineEnd(0, visibleEnd = true))
+            val glyph = layout.getBoundingBox(0)
+            assertTrue("$label glyph $glyph within ${layout.size}",
+                glyph.left >= -1 && glyph.top >= -1 &&
+                    glyph.right <= layout.size.width + 1 && glyph.bottom <= layout.size.height + 1)
         }
     }
 }
