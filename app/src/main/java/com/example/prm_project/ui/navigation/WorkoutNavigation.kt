@@ -13,8 +13,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -38,16 +42,20 @@ fun WorkoutNavigation(
     state: WorkoutNavigationState = viewModel(),
 ) {
     val nav = rememberNavController()
+    var activeWorkoutId by rememberSaveable { mutableStateOf<String?>(null) }
     val home = { nav.popBackStack("home", inclusive = false); Unit }
     NavHost(nav, startDestination = "home", modifier = modifier) {
         composable("home") {
+            LaunchedEffect(Unit) {
+                activeWorkoutId?.let { nav.navigate("exercise/$it") { launchSingleTop = true } }
+            }
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("POSE BEAT", style = MaterialTheme.typography.headlineMedium)
                 Button(
                     onClick = {
                         if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
                             val workoutId = UUID.randomUUID().toString()
-                            state.start(workoutId, repository)
+                            activeWorkoutId = workoutId
                             nav.navigate("exercise/$workoutId") { launchSingleTop = true }
                         }
                     },
@@ -62,44 +70,47 @@ fun WorkoutNavigation(
         }
         composable(EXERCISE_ROUTE) { entry ->
             val workoutId = checkNotNull(entry.arguments?.getString("workoutId"))
+            val ready = produceState(false, entry, state, repository) {
+                state.start(workoutId, repository)
+                value = true
+            }.value
+            if (!ready) return@composable
             val discardingFailure = state.saveFailed
-            val confirmDiscard = remember(discardingFailure) { mutableStateOf(false) }
+            var confirmDiscard by remember(discardingFailure) { mutableStateOf(false) }
             BackHandler {
-                if (!state.saving && state.result == null) confirmDiscard.value = true
+                if (!state.saving && state.result == null) confirmDiscard = true
             }
-            if (confirmDiscard.value && !state.saving && state.result == null) {
+            if (confirmDiscard && !state.saving && state.result == null) {
                 AlertDialog(
-                    onDismissRequest = { confirmDiscard.value = false },
+                    onDismissRequest = { confirmDiscard = false },
                     title = { Text(if (discardingFailure) "저장하지 않고 나갈까요?" else "운동을 그만할까요?") },
                     text = { Text("지금 나가면 이 운동 기록은 저장되지 않아요.") },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            confirmDiscard.value = false
-                            val canLeave = if (discardingFailure) state.discardFailedRecord()
-                                else !state.saving && !state.saveFailed && state.result == null
-                            if (canLeave) home()
-                        }) { Text("나가기") }
-                    },
-                    dismissButton = { TextButton(onClick = { confirmDiscard.value = false }) { Text("계속하기") } },
+                    confirmButton = { TextButton(onClick = {
+                        confirmDiscard = false
+                        val canLeave = if (discardingFailure) state.discardFailedRecord()
+                            else !state.saving && !state.saveFailed && state.result == null
+                        if (canLeave) {
+                            activeWorkoutId = null
+                            home()
+                        }
+                    }) { Text("나가기") } },
+                    dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("계속하기") } },
                 )
             }
             LaunchedEffect(state.result) {
-                if (state.result != null) nav.navigate("result") {
-                    popUpTo(EXERCISE_ROUTE) { inclusive = true }
+                if (state.result != null) {
+                    activeWorkoutId = null
+                    nav.navigate("result") { popUpTo(EXERCISE_ROUTE) { inclusive = true } }
                 }
             }
             Column {
                 if (state.saveFailed) {
                     Text("운동 기록을 저장하지 못했어요")
                     TextButton(onClick = state::retry) { Text("다시 저장") }
-                    TextButton(onClick = { confirmDiscard.value = true }) { Text("저장하지 않고 나가기") }
+                    TextButton(onClick = { confirmDiscard = true }) { Text("저장하지 않고 나가기") }
                 }
-                Column(Modifier.weight(1f)) {
-                    exercise { record ->
-                        // 프로세스 복원 시에도 경로에 저장된 운동 ID로 저장 객체를 준비한다.
-                        state.start(workoutId, repository)
-                        state.finish(workoutId, record)
-                    }
+                if (!state.saveFailed && !state.saving && state.result == null) Column(Modifier.weight(1f)) {
+                    exercise { record -> state.finish(workoutId, record) }
                 }
             }
         }
