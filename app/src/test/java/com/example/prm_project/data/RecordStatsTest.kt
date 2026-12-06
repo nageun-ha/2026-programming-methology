@@ -46,6 +46,13 @@ class RecordStatsTest {
         assertEquals(List(28) { 0L } + 20L, monthlyBars(records, YearMonth.from(day)))
     }
 
+    /** 음수로 저장된 과거 시간이 정상 기록을 상쇄하지 않는지 확인한다. */
+    @Test
+    fun `monthly bars treat negative legacy duration as zero`() {
+        val records = listOf(record(day, 11, 0, 0), record(day, -1, 0, 0))
+        assertEquals(11L, monthlyBars(records, YearMonth.from(day)).last())
+    }
+
     private fun record(date: LocalDate, seconds: Int, judged: Int, success: Int) =
         ExerciseRecord(date, seconds, judged, success, softwareFailCount = 0)
 }

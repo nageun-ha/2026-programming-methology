@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -16,8 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.prm_project.ui.theme.Prm_projectTheme
@@ -39,6 +42,13 @@ fun ExerciseGrassScreen(
     val datePattern = if (from.year == to.year) "M월 d일" else "yyyy년 M월 d일"
     val dateFormat = DateTimeFormatter.ofPattern(datePattern, Locale.KOREAN)
     val colors = MaterialTheme.colorScheme
+    val weekdayStyle = MaterialTheme.typography.labelSmall
+    val weekdays = listOf("월", "화", "수", "목", "금", "토", "일")
+    val textMeasurer = rememberTextMeasurer()
+    val labelSizePx = weekdays.maxOf { label ->
+        textMeasurer.measure(label, weekdayStyle).size.let { maxOf(it.width, it.height) }
+    }
+    val cellSize = maxOf(20.dp, with(LocalDensity.current) { labelSizePx.toDp() } + 4.dp)
     Column(
         modifier = modifier.padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -47,9 +57,9 @@ fun ExerciseGrassScreen(
         Text("${dateFormat.format(from)} ~ ${dateFormat.format(to)}")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf("월", "화", "수", "목", "금", "토", "일").forEach { label ->
-                    Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                        Text(label, style = MaterialTheme.typography.labelSmall)
+                weekdays.forEach { label ->
+                    Box(Modifier.size(cellSize), contentAlignment = Alignment.Center) {
+                        Text(label, Modifier.wrapContentSize(unbounded = true), style = weekdayStyle, maxLines = 1)
                     }
                 }
             }
@@ -67,12 +77,12 @@ fun ExerciseGrassScreen(
                                 val color = if (exercised) colors.primary.copy(alpha = 0.35f) else colors.surfaceVariant
                                 val description = if (exercised) "운동함" else "운동 기록 없음"
                                 Box(
-                                    Modifier.size(20.dp)
+                                    Modifier.size(cellSize)
                                         .background(color, RoundedCornerShape(4.dp))
                                         .semantics { contentDescription = "${dateFormat.format(date)}, $description" },
                                 )
                             } else {
-                                Box(Modifier.size(20.dp))
+                                Box(Modifier.size(cellSize))
                             }
                         }
                     }
