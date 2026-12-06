@@ -24,6 +24,7 @@ class WorkoutNavigationState(private val savedState: SavedStateHandle = SavedSta
         private set
     private var activeWorkout: Workout? = null
     private var pending: Pair<String, ExerciseRecord>? = null
+    private val left = mutableSetOf<String>()
     var saving by mutableStateOf(false)
         private set
 
@@ -32,7 +33,7 @@ class WorkoutNavigationState(private val savedState: SavedStateHandle = SavedSta
      * 화면 재구성 및 회전 후에도 같은 ID를 전달한다. 상태 변경은 메인 스레드에서 호출한다.
      */
     fun start(workoutId: String, repository: RecordRepository) {
-        if (activeWorkout?.id == workoutId) return
+        if (activeWorkout?.id == workoutId || workoutId in left) return
         // 재시도 가능한 실패 기록은 성공하기 전까지 다른 운동으로 덮지 않는다.
         if (saveFailed && pending?.first != workoutId) return
         activeWorkout = Workout(workoutId, ExerciseResultRecorder(repository))
@@ -61,7 +62,7 @@ class WorkoutNavigationState(private val savedState: SavedStateHandle = SavedSta
     /** 완료 기록을 저장한 뒤 결과 화면에 전달한다. */
     fun finish(workoutId: String, record: ExerciseRecord) {
         val workout = activeWorkout
-        if (workout != null && workout.id != workoutId) return
+        if ((workout != null && workout.id != workoutId) || workoutId in left) return
         if (saving || result != null || pending != null) return
         pending = workoutId to record
         if (workout == null) {
@@ -111,10 +112,24 @@ class WorkoutNavigationState(private val savedState: SavedStateHandle = SavedSta
     /** 실패 기록을 복원 대상에서도 제거하고 실제로 비운 경우에만 true를 반환한다. */
     fun discardFailedRecord(): Boolean {
         if (!saveFailed || saving) return false
-        pending?.first?.let { savedState.remove<LongArray>("failedRecord:$it") }
+        pending?.first?.let {
+            savedState.remove<LongArray>("failedRecord:$it")
+            left += it
+        }
         pending = null
         activeWorkout = null
         saveFailed = false
+        return true
+    }
+
+    /**
+     * 저장 전인 운동에서 나간다. 나간 운동 ID는 화면이 닫히는 동안 늦게 완료돼도 저장하지 않는다.
+     * 저장 중이거나 실패했거나 이미 저장됐으면 false를 반환한다.
+     */
+    fun leave(workoutId: String): Boolean {
+        if (saving || saveFailed || result != null) return false
+        if (activeWorkout?.id == workoutId) activeWorkout = null
+        left += workoutId
         return true
     }
 
