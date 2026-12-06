@@ -8,6 +8,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.AndroidViewModel
@@ -16,6 +18,9 @@ import com.example.prm_project.data.CalibrationConfigStore
 import com.example.prm_project.data.RecordDatabase
 import com.example.prm_project.data.RecordRepository
 import com.example.prm_project.judge.DEMO_CHART
+import com.example.prm_project.judge.FramingHint
+import com.example.prm_project.judge.FramingStabilizer
+import com.example.prm_project.judge.judgeFraming
 import com.example.prm_project.judge.RealExerciseSession
 import com.example.prm_project.judge.TARGET_POSES
 import com.example.prm_project.pose.CameraPoseSource
@@ -48,7 +53,12 @@ class MainActivity : ComponentActivity() {
                                     RealExerciseSession(scope, camera.source.frames, chart, POSES, camera.calibration)
                                 }
                             }
-                            ExerciseScreen(factory, onFinished, cameraContent = {
+                            // 프레임이 없으면(권한 없음·사람 없음) NOT_VISIBLE로 남아 준비 카운트다운이 멈춘다
+                            val framing by produceState(FramingHint.NOT_VISIBLE, camera) {
+                                val stabilizer = FramingStabilizer()
+                                camera.source.frames.collect { value = stabilizer.update(judgeFraming(it), it.timestampMs).hint }
+                            }
+                            ExerciseScreen(factory, onFinished, framingHint = framing, cameraContent = {
                                 PoseCameraView(camera.source.frames, it, analyzer = camera.source.analyzer)
                             })
                         },
