@@ -1,18 +1,30 @@
 package com.example.prm_project
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat.checkSelfPermission
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.prm_project.data.CalibrationConfigStore
 import com.example.prm_project.data.RecordDatabase
@@ -23,7 +35,9 @@ import com.example.prm_project.judge.FramingStabilizer
 import com.example.prm_project.judge.judgeFraming
 import com.example.prm_project.judge.RealExerciseSession
 import com.example.prm_project.judge.TARGET_POSES
+import com.example.prm_project.model.ExerciseRecord
 import com.example.prm_project.pose.CameraPoseSource
+import com.example.prm_project.pose.CameraPreview
 import com.example.prm_project.pose.PoseCameraView
 import com.example.prm_project.ui.exercise.ExerciseScreen
 import com.example.prm_project.ui.exercise.ExerciseViewModel
@@ -45,23 +59,7 @@ class MainActivity : ComponentActivity() {
                 Scaffold { padding ->
                     WorkoutNavigation(
                         repository = repository,
-                        exercise = { onFinished ->
-                            // 운동 목적지에 묶인 ViewModel이라 회전해도 같은 카메라 소스를 세션과 화면이 함께 쓴다
-                            val camera = viewModel<CameraPoseHolder>()
-                            val factory = remember(camera) {
-                                ExerciseViewModel.factory(DEMO_CHART) { scope, chart ->
-                                    RealExerciseSession(scope, camera.source.frames, chart, POSES, camera.calibration)
-                                }
-                            }
-                            // 프레임이 없으면(권한 없음·사람 없음) NOT_VISIBLE로 남아 준비 카운트다운이 멈춘다
-                            val framing by produceState(FramingHint.NOT_VISIBLE, camera) {
-                                val stabilizer = FramingStabilizer()
-                                camera.source.frames.collect { value = stabilizer.update(judgeFraming(it), it.timestampMs).hint }
-                            }
-                            ExerciseScreen(factory, onFinished, framingHint = framing, cameraContent = {
-                                PoseCameraView(camera.source.frames, it, analyzer = camera.source.analyzer)
-                            })
-                        },
+                        exercise = { onFinished -> CameraExercise(onFinished) },
                         records = { ExerciseGrassRoute(repository) },
                         modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                     )
@@ -69,6 +67,43 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/**
+ * 카메라 판정으로 운동한다. 권한이 없으면 운동 화면 대신 [CameraPreview]의 권한 안내를 전체 칸에 보여
+ * 준비 오버레이에 가리지 않게 하고, 권한 창·설정에서 돌아오면 다시 확인한다.
+ */
+@Composable
+private fun CameraExercise(onFinished: (ExerciseRecord) -> Unit) {
+    val context = LocalContext.current
+    val hasPermission = { checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }
+    var granted by remember { mutableStateOf(hasPermission()) }
+    LifecycleResumeEffect(Unit) {
+        granted = hasPermission()
+        onPauseOrDispose {}
+    }
+    if (!granted) return CameraPreview(Modifier.fillMaxSize())
+
+    // 운동 목적지에 묶인 ViewModel이라 회전해도 같은 카메라 소스를 세션과 화면이 함께 쓴다
+    val camera = viewModel<CameraPoseHolder>()
+    val factory = remember(camera) {
+        ExerciseViewModel.factory(DEMO_CHART) { scope, chart ->
+            RealExerciseSession(scope, camera.source.frames, chart, POSES, camera.calibration)
+        }
+    }
+    // 프레임이 없으면(사람 없음) NOT_VISIBLE로 남아 준비 카운트다운이 멈춘다.
+    // 화면에 돌아올 때마다 처음부터 센다. 카메라가 꺼져 있던 동안의 안내로 카운트다운이 줄지 않게 한다.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val framing by produceState(FramingHint.NOT_VISIBLE, camera, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            value = FramingHint.NOT_VISIBLE
+            val stabilizer = FramingStabilizer()
+            camera.source.frames.collect { value = stabilizer.update(judgeFraming(it), it.timestampMs).hint }
+        }
+    }
+    ExerciseScreen(factory, onFinished, framingHint = framing, cameraContent = {
+        PoseCameraView(camera.source.frames, it, analyzer = camera.source.analyzer)
+    })
 }
 
 private val POSES = TARGET_POSES.associateBy { it.id }
