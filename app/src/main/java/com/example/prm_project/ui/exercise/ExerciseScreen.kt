@@ -18,7 +18,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.prm_project.judge.FakeExerciseSession
@@ -38,6 +40,7 @@ import kotlinx.coroutines.delay
 fun ExerciseScreen(
     factory: ViewModelProvider.Factory,
     onFinished: (ExerciseRecord) -> Unit,
+    onCancelReady: () -> Unit,
     modifier: Modifier = Modifier,
     sessionKey: String = rememberSaveable { UUID.randomUUID().toString() },
     viewModel: ExerciseViewModel = viewModel(key = sessionKey, factory = factory),
@@ -48,9 +51,11 @@ fun ExerciseScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestHint by rememberUpdatedState(framingHint)
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val resumed = lifecycleState == Lifecycle.State.RESUMED
     var readyRemainingMs by rememberSaveable(sessionKey) { mutableLongStateOf(readyDurationMs) }
-    LaunchedEffect(viewModel, state.phase) {
-        if (state.phase != ExercisePhase.READY) return@LaunchedEffect
+    LaunchedEffect(viewModel, state.phase, resumed) {
+        if (state.phase != ExercisePhase.READY || !resumed) return@LaunchedEffect
         // 프로세스가 종료된 뒤 새 ViewModel로 복원되면 저장된 남은 시간이 0일 수 있으니 준비를 다시 한다.
         if (readyRemainingMs <= 0L) readyRemainingMs = readyDurationMs
         var prev = withFrameMillis { it }
@@ -67,7 +72,7 @@ fun ExerciseScreen(
         chart = viewModel.chart,
         state = state,
         progress = beatProgress(state, viewModel.totalBeats),
-        onStop = viewModel::finish,
+        onStop = if (state.phase == ExercisePhase.READY) onCancelReady else viewModel::finish,
         modifier = modifier,
         framingHint = framingHint,
         readyRemainingMs = readyRemainingMs,

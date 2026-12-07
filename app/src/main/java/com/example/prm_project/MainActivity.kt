@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
                 Scaffold { padding ->
                     WorkoutNavigation(
                         repository = repository,
-                        exercise = { onFinished -> ExerciseScreen(factory, onFinished) },
+                        exercise = { onFinished, onCancelReady -> ExerciseScreen(factory, onFinished, onCancelReady) },
                         records = { ExerciseGrassRoute(repository) },
                         modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                     )
