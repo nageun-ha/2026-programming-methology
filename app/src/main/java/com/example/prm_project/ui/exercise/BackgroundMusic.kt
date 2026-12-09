@@ -14,7 +14,7 @@ import com.example.prm_project.R
  * 화면을 떠나면 플레이어를 해제한다.
  */
 @Composable
-fun BackgroundMusic(playing: Boolean, @RawRes resId: Int = R.raw.the_final_stride) {
+fun BackgroundMusic(playing: Boolean, @RawRes resId: Int = R.raw.relentless_stride) {
     val context = LocalContext.current
     val player = remember(resId) { MediaPlayer.create(context, resId)?.apply { isLooping = true } }
     DisposableEffect(player) { onDispose { player?.release() } }
