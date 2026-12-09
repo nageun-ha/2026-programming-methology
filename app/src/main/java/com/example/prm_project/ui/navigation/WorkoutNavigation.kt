@@ -35,7 +35,7 @@ private const val EXERCISE_ROUTE = "exercise/{workoutId}"
 @Composable
 fun WorkoutNavigation(
     repository: RecordRepository,
-    exercise: @Composable ((ExerciseRecord) -> Unit) -> Unit,
+    exercise: @Composable ((ExerciseRecord) -> Unit, () -> Unit, Boolean) -> Unit,
     records: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     state: WorkoutNavigationState = viewModel(),
@@ -110,7 +110,11 @@ fun WorkoutNavigation(
                     TextButton(onClick = { confirmDiscard = true }) { Text("저장하지 않고 나가기") }
                 }
                 if (!state.saveFailed && !state.saving && state.result == null) Column(Modifier.weight(1f)) {
-                    exercise { record -> state.finish(workoutId, record) }
+                    exercise(
+                        { record -> state.finish(workoutId, record) },
+                        { confirmDiscard = true },
+                        confirmDiscard,
+                    )
                 }
             }
         }

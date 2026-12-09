@@ -38,6 +38,8 @@ import kotlinx.coroutines.delay
 fun ExerciseScreen(
     factory: ViewModelProvider.Factory,
     onFinished: (ExerciseRecord) -> Unit,
+    onCancelReady: () -> Unit,
+    exitConfirmationVisible: Boolean = false,
     modifier: Modifier = Modifier,
     sessionKey: String = rememberSaveable { UUID.randomUUID().toString() },
     viewModel: ExerciseViewModel = viewModel(key = sessionKey, factory = factory),
@@ -49,8 +51,8 @@ fun ExerciseScreen(
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestHint by rememberUpdatedState(framingHint)
     var readyRemainingMs by rememberSaveable(sessionKey) { mutableLongStateOf(readyDurationMs) }
-    LaunchedEffect(viewModel, state.phase) {
-        if (state.phase != ExercisePhase.READY) return@LaunchedEffect
+    LaunchedEffect(viewModel, state.phase, exitConfirmationVisible) {
+        if (state.phase != ExercisePhase.READY || exitConfirmationVisible) return@LaunchedEffect
         // 프로세스가 종료된 뒤 새 ViewModel로 복원되면 저장된 남은 시간이 0일 수 있으니 준비를 다시 한다.
         if (readyRemainingMs <= 0L) readyRemainingMs = readyDurationMs
         var prev = withFrameMillis { it }
@@ -67,7 +69,7 @@ fun ExerciseScreen(
         chart = viewModel.chart,
         state = state,
         progress = beatProgress(state, viewModel.totalBeats),
-        onStop = viewModel::finish,
+        onStop = { if (state.phase == ExercisePhase.READY) onCancelReady() else viewModel.finish() },
         modifier = modifier,
         framingHint = framingHint,
         readyRemainingMs = readyRemainingMs,
