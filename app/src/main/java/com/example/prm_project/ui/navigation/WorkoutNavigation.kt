@@ -16,7 +16,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,7 +35,7 @@ private const val EXERCISE_ROUTE = "exercise/{workoutId}"
 @Composable
 fun WorkoutNavigation(
     repository: RecordRepository,
-    exercise: @Composable ((ExerciseRecord) -> Unit) -> Unit,
+    exercise: @Composable ((ExerciseRecord) -> Unit, () -> Unit, Boolean) -> Unit,
     records: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     state: WorkoutNavigationState = viewModel(),
@@ -76,7 +75,8 @@ fun WorkoutNavigation(
             }.value
             if (!ready) return@composable
             val discardingFailure = state.saveFailed
-            var confirmDiscard by remember(discardingFailure) { mutableStateOf(false) }
+            // 회전 후에도 확인창을 유지하되, 저장 실패 여부가 바뀌면 새로 묻는다.
+            var confirmDiscard by rememberSaveable(discardingFailure) { mutableStateOf(false) }
             BackHandler {
                 if (!state.saving && state.result == null) confirmDiscard = true
             }
@@ -88,7 +88,7 @@ fun WorkoutNavigation(
                     confirmButton = { TextButton(onClick = {
                         confirmDiscard = false
                         val canLeave = if (discardingFailure) state.discardFailedRecord()
-                            else !state.saving && !state.saveFailed && state.result == null
+                            else state.leave(workoutId)
                         if (canLeave) {
                             activeWorkoutId = null
                             home()
@@ -110,7 +110,11 @@ fun WorkoutNavigation(
                     TextButton(onClick = { confirmDiscard = true }) { Text("저장하지 않고 나가기") }
                 }
                 if (!state.saveFailed && !state.saving && state.result == null) Column(Modifier.weight(1f)) {
-                    exercise { record -> state.finish(workoutId, record) }
+                    exercise(
+                        { record -> state.finish(workoutId, record) },
+                        { confirmDiscard = true },
+                        confirmDiscard,
+                    )
                 }
             }
         }

@@ -59,7 +59,9 @@ class MainActivity : ComponentActivity() {
                 Scaffold { padding ->
                     WorkoutNavigation(
                         repository = repository,
-                        exercise = { onFinished -> CameraExercise(onFinished) },
+                        exercise = { onFinished, onCancelReady, exitConfirmationVisible ->
+                            CameraExercise(onFinished, onCancelReady, exitConfirmationVisible)
+                        },
                         records = { ExerciseGrassRoute(repository) },
                         modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                     )
@@ -74,7 +76,11 @@ class MainActivity : ComponentActivity() {
  * 준비 오버레이에 가리지 않게 하고, 권한 창·설정에서 돌아오면 다시 확인한다.
  */
 @Composable
-private fun CameraExercise(onFinished: (ExerciseRecord) -> Unit) {
+private fun CameraExercise(
+    onFinished: (ExerciseRecord) -> Unit,
+    onCancelReady: () -> Unit,
+    exitConfirmationVisible: Boolean,
+) {
     val context = LocalContext.current
     val hasPermission = { checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }
     var granted by remember { mutableStateOf(hasPermission()) }
@@ -101,7 +107,7 @@ private fun CameraExercise(onFinished: (ExerciseRecord) -> Unit) {
             camera.source.frames.collect { value = stabilizer.update(judgeFraming(it), it.timestampMs).hint }
         }
     }
-    ExerciseScreen(factory, onFinished, framingHint = framing, cameraContent = {
+    ExerciseScreen(factory, onFinished, onCancelReady, exitConfirmationVisible, framingHint = framing, cameraContent = {
         PoseCameraView(camera.source.frames, it, analyzer = camera.source.analyzer)
     })
 }
