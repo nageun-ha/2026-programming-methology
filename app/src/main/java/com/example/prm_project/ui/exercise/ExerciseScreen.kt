@@ -64,6 +64,7 @@ fun ExerciseScreen(
         viewModel.start()
     }
     LaunchedEffect(viewModel) { viewModel.finished.collect { latestOnFinished(it) } }
+    BackgroundMusic(playing = state.phase == ExercisePhase.PLAYING || state.phase == ExercisePhase.REST)
 
     ExerciseLayout(
         chart = viewModel.chart,

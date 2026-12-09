@@ -1,0 +1,25 @@
+package com.example.prm_project.ui.exercise
+
+import android.media.MediaPlayer
+import androidx.annotation.RawRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleStartEffect
+import com.example.prm_project.R
+
+/**
+ * 운동 배경음악. [playing]이 참인 동안 반복 재생하고, 앱이 백그라운드로 가면 잠시 멈춘다.
+ * 화면을 떠나면 플레이어를 해제한다.
+ */
+@Composable
+fun BackgroundMusic(playing: Boolean, @RawRes resId: Int = R.raw.the_final_stride) {
+    val context = LocalContext.current
+    val player = remember(resId) { MediaPlayer.create(context, resId)?.apply { isLooping = true } }
+    DisposableEffect(player) { onDispose { player?.release() } }
+    LifecycleStartEffect(player, playing) {
+        if (playing) player?.start() else player?.pause()
+        onStopOrDispose { if (player?.isPlaying == true) player.pause() }
+    }
+}
