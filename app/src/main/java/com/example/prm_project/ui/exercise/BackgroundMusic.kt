@@ -19,7 +19,8 @@ fun BackgroundMusic(playing: Boolean, @RawRes resId: Int = R.raw.the_final_strid
     val player = remember(resId) { MediaPlayer.create(context, resId)?.apply { isLooping = true } }
     DisposableEffect(player) { onDispose { player?.release() } }
     LifecycleStartEffect(player, playing) {
-        if (playing) player?.start() else player?.pause()
+        // 시작 전(prepared) 상태에서 pause()를 부르면 플레이어가 에러 상태가 되므로 재생 중일 때만 멈춘다.
+        if (playing) player?.start()
         onStopOrDispose { if (player?.isPlaying == true) player.pause() }
     }
 }
