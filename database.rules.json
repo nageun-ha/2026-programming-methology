@@ -47,6 +47,18 @@
         }
       }
     },
+    "routines": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && $code.matches(/^[A-HJKMNP-Z2-9]{6}$/)",
+        ".validate": "newData.hasChildren(['name', 'charts', 'owner', 'createdAt'])",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20" },
+        "charts": { ".validate": "newData.isString() && newData.val().matches(/^[a-z_]{1,20}(,[a-z_]{1,20}){0,9}$/)" },
+        "owner": { ".validate": "newData.val() === auth.uid" },
+        "createdAt": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
     "roomSecrets": {
       "$room": {
         ".write": "auth != null && !newData.exists() && !newData.parent().parent().child('rooms').child($room).exists()",
