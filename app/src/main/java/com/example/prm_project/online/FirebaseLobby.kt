@@ -7,6 +7,8 @@ import com.example.prm_project.battle.PlayerSnapshot
 import com.example.prm_project.battle.RoomNames
 import com.example.prm_project.battle.RoomSnapshot
 import com.example.prm_project.battle.RoomStatus
+import com.example.prm_project.judge.ChartPick
+import com.example.prm_project.online.FirebaseMatchConnection.Companion.CHART
 import com.example.prm_project.online.FirebaseMatchConnection.Companion.PLAYERS
 import com.example.prm_project.online.FirebaseMatchConnection.Companion.ROOMS
 import com.example.prm_project.online.FirebaseMatchConnection.Companion.SECRETS
@@ -32,19 +34,20 @@ class FirebaseLobby(
     private val db: FirebaseDatabase = FirebaseDatabase.getInstance(),
 ) : MatchLobby {
 
-    override suspend fun createRoom(name: String, password: String): LobbyResult = lobbyCall {
+    override suspend fun createRoom(name: String, password: String, chart: ChartPick): LobbyResult = lobbyCall {
         validate(name, password)?.let { return@lobbyCall LobbyResult.Failed(it) }
         val uid = signIn()
         val key = RoomNames.roomKey(name)
-        if (!writeNewRoom(uid, key, password)) {
+        var saved = writeNewRoom(uid, key, password, chart)
+        if (saved == null) {
             // 이름이 쓰이고 있다. 만든 지 오래된 방이면 규칙이 삭제를 허용하므로 지우고 한 번만 다시 만든다.
             val existing = FirebaseMatchConnection.parseRoom(timed { db.getReference(ROOMS).child(key).get().await() })
                 ?: return@lobbyCall LobbyResult.Failed(LobbyError.UNKNOWN)
             if (existing.hostUid == uid && existing.status == RoomStatus.WAITING) deleteRoom(key)
             else if (!deleteRoom(key)) return@lobbyCall LobbyResult.Failed(LobbyError.NAME_TAKEN)
-            if (!writeNewRoom(uid, key, password)) return@lobbyCall LobbyResult.Failed(LobbyError.NAME_TAKEN)
+            saved = writeNewRoom(uid, key, password, chart) ?: return@lobbyCall LobbyResult.Failed(LobbyError.NAME_TAKEN)
         }
-        val initial = RoomSnapshot(uid, null, RoomStatus.WAITING, mapOf(uid to PlayerSnapshot()))
+        val initial = RoomSnapshot(uid, null, RoomStatus.WAITING, mapOf(uid to PlayerSnapshot()), saved.encode())
         LobbyResult.Joined(FirebaseMatchConnection(db, key, uid, isHost = true, initial).also { it.open() })
     }
 
@@ -69,7 +72,12 @@ class FirebaseLobby(
         LobbyResult.Joined(FirebaseMatchConnection(db, key, uid, isHost = false, initial).also { it.open() })
     }
 
-    private suspend fun writeNewRoom(uid: String, key: String, password: String): Boolean {
+    /**
+     * 방과 채보를 한 번에 쓰고, 실제로 저장한 채보를 돌려준다. 실패하면(이름이 쓰이고 있으면) null이다.
+     * 채보 필드를 허용하는 보안 규칙이 아직 배포되지 않았으면 채보 없이(기본 채보로) 다시 만든다.
+     * 따로 쓰면 그 사이에 들어온 손님이 채보 없는 방을 읽을 수 있어 한 번에 쓴다.
+     */
+    private suspend fun writeNewRoom(uid: String, key: String, password: String, chart: ChartPick): ChartPick? {
         val room = "$ROOMS/$key"
         val update = mapOf(
             "$room/hostUid" to uid,
@@ -78,7 +86,10 @@ class FirebaseLobby(
             "$room/$PLAYERS/$uid" to FirebaseMatchConnection.newPlayer(),
             "$SECRETS/$key/hash" to RoomNames.passwordHash(key, password),
         )
-        return timed { db.reference.updateChildren(update).succeeded() }
+        if (chart == ChartPick.DEFAULT) return ChartPick.DEFAULT.takeIf { timed { db.reference.updateChildren(update).succeeded() } }
+        if (timed { db.reference.updateChildren(update + ("$room/$CHART" to chart.encode())).succeeded() }) return chart
+        logger.warning("Room chart rejected; creating with the default chart")
+        return writeNewRoom(uid, key, password, ChartPick.DEFAULT)
     }
 
     private suspend fun deleteRoom(key: String): Boolean =

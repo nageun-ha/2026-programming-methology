@@ -45,6 +45,7 @@ import com.example.prm_project.judge.judgeFraming
 import com.example.prm_project.judge.RealExerciseSession
 import com.example.prm_project.judge.TARGET_POSES
 import com.example.prm_project.model.CalibrationConfig
+import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ExerciseRecord
 import com.example.prm_project.model.PoseFrame
 import com.example.prm_project.pose.CameraPoseSource
@@ -71,11 +72,11 @@ class MainActivity : ComponentActivity() {
                 Scaffold { padding ->
                     WorkoutNavigation(
                         repository = repository,
-                        exercise = { onFinished, onCancelReady, exitConfirmationVisible ->
-                            CameraExercise(onFinished, onCancelReady, exitConfirmationVisible)
+                        exercise = { chart, onFinished, onCancelReady, exitConfirmationVisible ->
+                            CameraExercise(chart, onFinished, onCancelReady, exitConfirmationVisible)
                         },
                         records = { ExerciseGrassRoute(repository) },
-                        battleCamera = { render -> CameraJudging(BattleRules::calibration, recordClip = true, content = render) },
+                        battleCamera = { chart, render -> CameraJudging(BattleRules::calibration, chart, recordClip = true, content = render) },
                         modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                     )
                 }
@@ -90,21 +91,23 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 private fun CameraExercise(
+    chart: Chart,
     onFinished: (ExerciseRecord) -> Unit,
     onCancelReady: () -> Unit,
     exitConfirmationVisible: Boolean,
-) = CameraJudging({ it }, recordClip = true) { factory, framing, frames, camera ->
+) = CameraJudging({ it }, chart, recordClip = true) { factory, framing, frames, camera ->
     ExerciseScreen(factory, onFinished, onCancelReady, exitConfirmationVisible, framingHint = framing, cameraContent = camera, poseFrames = frames)
 }
 
 /**
  * 카메라 권한을 확인하고, 카메라 판정 세션 팩토리와 자세 안내, 자세 프레임, 카메라 화면을 [content]에 넘긴다.
  * [calibrate]는 저장된 보정값을 이 운동에 맞게 바꾼다(대결은 허용 오차 보정을 0으로 고정).
- * [recordClip]이면 운동 장면을 결과 화면에서 저장할 수 있는 클립으로 녹화한다.
+ * [chart]는 할 채보다(대결은 두 사람이 같은 [DEMO_CHART]를 한다). [recordClip]이면 운동 장면을 결과 화면에서 저장할 수 있는 클립으로 녹화한다.
  */
 @Composable
 private fun CameraJudging(
     calibrate: (CalibrationConfig) -> CalibrationConfig,
+    chart: Chart = DEMO_CHART,
     recordClip: Boolean = false,
     content: @Composable (ViewModelProvider.Factory, FramingHint, Flow<PoseFrame>, @Composable (Modifier) -> Unit) -> Unit,
 ) {
@@ -119,9 +122,9 @@ private fun CameraJudging(
 
     // 운동 목적지에 묶인 ViewModel이라 회전해도 같은 카메라 소스를 세션과 화면이 함께 쓴다
     val camera = viewModel<CameraPoseHolder>()
-    val factory = remember(camera) {
-        ExerciseViewModel.factory(DEMO_CHART) { scope, chart ->
-            RealExerciseSession(scope, camera.source.frames, chart, POSES, calibrate(camera.calibration))
+    val factory = remember(camera, chart) {
+        ExerciseViewModel.factory(chart) { scope, selected ->
+            RealExerciseSession(scope, camera.source.frames, selected, POSES, calibrate(camera.calibration))
                 .let { if (recordClip) camera.recordClip(it) else it }
         }
     }

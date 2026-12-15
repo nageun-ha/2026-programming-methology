@@ -198,6 +198,7 @@ class FirebaseMatchConnection(
         const val POSES = "poses"
         const val PLAYERS = "players"
         const val STATUS = "status"
+        const val CHART = "chart"
         const val CONNECTED = "connected"
         const val FINISHED = "finished"
         const val WAITING = "waiting"
@@ -226,7 +227,8 @@ class FirebaseMatchConnection(
                     beatIndex = player.int("beatIndex"),
                 )
             }.toMap()
-            return RoomSnapshot(host, snapshot.child("guestUid").getValue(String::class.java), status, players)
+            val guest = snapshot.child("guestUid").getValue(String::class.java)
+            return RoomSnapshot(host, guest, status, players, snapshot.child(CHART).getValue(String::class.java))
         }
 
         /** 새 참가자의 초기 값. 연결 표시는 onDisconnect를 등록한 뒤에 true로 바꾼다. */
