@@ -187,6 +187,24 @@ class GradeJudgeTest {
         assertEquals(listOf(Joint.LEFT_SHOULDER), result.wrongJoints)
     }
 
+    @Test
+    fun `짧아져 잴 수 없는 관절은 틀린 관절로 치지 않고 남은 관절로 판정한다`() {
+        // 몸통 40px, 위팔 1px(2.5%)에 팔꿈치는 목표(90°)와 다른 180°. 골반은 목표대로 180°.
+        val landmarks = mapOf(
+            Joint.LEFT_SHOULDER to Landmark(0.5f, 0.3f, 1f),
+            Joint.LEFT_ELBOW to Landmark(0.5f, 0.29f, 1f),
+            Joint.LEFT_WRIST to Landmark(0.5f, 0.1f, 1f),
+            Joint.LEFT_HIP to Landmark(0.5f, 0.7f, 1f),
+            Joint.LEFT_KNEE to Landmark(0.5f, 0.9f, 1f),
+        )
+        val target = TargetPose("t", "t", mapOf(Joint.LEFT_ELBOW to 90f, Joint.LEFT_HIP to 180f), toleranceDeg = 15f)
+
+        val result = judge(PoseFrame(landmarks, 100, 100, 0L, DetectionState.DETECTED), target, beatIndex = 0, elapsedMs = 0L)
+
+        assertEquals(Grade.PERFECT, result.grade)
+        assertEquals(null, result.wrongJoints)
+    }
+
     private companion object {
         val TARGET = TargetPose("test", "테스트", mapOf(Joint.LEFT_ELBOW to 90f), toleranceDeg = 15f)
 
