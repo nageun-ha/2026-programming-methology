@@ -2,6 +2,7 @@ package com.example.prm_project.ui.exercise
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -30,12 +31,14 @@ fun ChartSelectScreen(
     modifier: Modifier = Modifier,
     title: String = "무엇을 할까요?",
     backLabel: String = "홈",
+    header: @Composable ColumnScope.() -> Unit = {},
 ) {
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(title, style = MaterialTheme.typography.headlineMedium)
+        header()
         CHART_OPTIONS.forEach { option -> ChartCard(option) { onSelect(option.id) } }
         TextButton(onClick = onBack) { Text(backLabel) }
     }

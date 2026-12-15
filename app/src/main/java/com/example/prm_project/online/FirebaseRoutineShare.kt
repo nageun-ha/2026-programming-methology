@@ -1,0 +1,81 @@
+package com.example.prm_project.online
+
+import com.example.prm_project.routine.Routine
+import com.example.prm_project.routine.RoutineCodes
+import com.example.prm_project.routine.RoutineShare
+import com.example.prm_project.routine.ShareError
+import com.example.prm_project.routine.ShareResult
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ServerValue
+import java.util.logging.Level
+import java.util.logging.Logger
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+
+/**
+ * `routines/{코드}`에 루틴을 올리고 받는다. 코드는 한 번 쓰면 바뀌지 않는다(보안 규칙이 덮어쓰기를 막는다).
+ * 코드가 이미 쓰이고 있으면 새 코드로 몇 번 더 시도한다.
+ */
+class FirebaseRoutineShare(
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val db: FirebaseDatabase = FirebaseDatabase.getInstance(),
+) : RoutineShare {
+
+    override suspend fun upload(routine: Routine): ShareResult<String> = call {
+        val uid = auth.currentUser?.uid ?: timed { checkNotNull(auth.signInAnonymously().await().user).uid }
+        repeat(ATTEMPTS) {
+            val code = RoutineCodes.new()
+            val value = mapOf(
+                NAME to Routine.cleanName(routine.name),
+                CHARTS to routine.chartIds.joinToString(","),
+                "owner" to uid,
+                "createdAt" to ServerValue.TIMESTAMP,
+            )
+            if (timed { db.getReference(ROUTINES).child(code).setValue(value).succeeded() }) return@call ShareResult.Done(code)
+        }
+        ShareResult.Failed(ShareError.UNKNOWN)
+    }
+
+    override suspend fun download(code: String): ShareResult<Routine> = call {
+        val normalized = RoutineCodes.normalize(code)
+        if (!RoutineCodes.isValid(normalized)) return@call ShareResult.Failed(ShareError.INVALID_CODE)
+        if (auth.currentUser == null) timed { auth.signInAnonymously().await() }
+        val snapshot = timed { db.getReference(ROUTINES).child(normalized).get().await() }
+        val charts = Routine.parseCharts(snapshot.child(CHARTS).getValue(String::class.java).orEmpty())
+        if (!snapshot.exists() || charts.isEmpty()) return@call ShareResult.Failed(ShareError.NOT_FOUND)
+        val name = Routine.cleanName(snapshot.child(NAME).getValue(String::class.java).orEmpty()).ifBlank { "받은 루틴" }
+        ShareResult.Done(Routine(id = "", name = name, chartIds = charts, shareCode = normalized))
+    }
+
+    /** 제한 시간을 넘기면 대기열에 남은 쓰기를 지우고 인터넷 오류로 본다. */
+    private suspend fun <T> timed(block: suspend () -> T): T = try {
+        withTimeout(TIMEOUT_MS) { block() }
+    } catch (error: TimeoutCancellationException) {
+        db.purgeOutstandingWrites()
+        throw NetworkFailure(error)
+    }
+
+    private inline fun <T> call(block: () -> ShareResult<T>): ShareResult<T> = try {
+        block()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        logger.log(Level.WARNING, "Routine share failed", error)
+        val network = error is NetworkFailure || error is FirebaseNetworkException || error.cause is FirebaseNetworkException
+        ShareResult.Failed(if (network) ShareError.NETWORK else ShareError.UNKNOWN)
+    }
+
+    private class NetworkFailure(cause: Throwable) : Exception(cause)
+
+    private companion object {
+        const val ROUTINES = "routines"
+        const val NAME = "name"
+        const val CHARTS = "charts"
+        const val ATTEMPTS = 3
+        const val TIMEOUT_MS = 10_000L
+        val logger: Logger = Logger.getLogger("FirebaseRoutineShare")
+    }
+}
