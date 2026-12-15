@@ -33,7 +33,7 @@ class BattleViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.newViewModel(connection: (CoroutineScope) -> FakeMatchConnection) =
-        BattleViewModel(clock = { testScheduler.currentTime }, aiConnection = connection)
+        BattleViewModel(clock = { testScheduler.currentTime }, aiConnection = { scope, _ -> connection(scope) })
 
     /** 화면이 하는 일: 시작 요청을 보면 세션을 시작하고, 중단 요청을 보면 멈춘다. */
     private fun TestScope.play(vm: BattleViewModel, totalMs: Long): FakeExerciseSession {

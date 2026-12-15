@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -25,7 +26,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.prm_project.data.RecordRepository
+import com.example.prm_project.judge.chartOption
+import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ExerciseRecord
+import com.example.prm_project.ui.exercise.ChartSelectScreen
 import com.example.prm_project.ui.battle.BATTLE_ROUTE
 import com.example.prm_project.ui.battle.BattleCameraContent
 import com.example.prm_project.ui.battle.BattleViewModel
@@ -34,13 +38,17 @@ import com.example.prm_project.ui.result.ClipActions
 import com.example.prm_project.ui.result.ExerciseResultScreen
 import java.util.UUID
 
-private const val EXERCISE_ROUTE = "exercise/{workoutId}"
+private const val SELECT_ROUTE = "select"
+private const val EXERCISE_ROUTE = "exercise/{workoutId}/{chartId}"
 
-/** 홈, 운동, 결과, 기록, 대결 화면을 연결한다. 운동, 기록, 대결 카메라 화면은 호출자가 제공한다. */
+/**
+ * 홈, 채보 선택, 운동, 결과, 기록, 대결 화면을 연결한다. 운동, 기록, 대결 카메라 화면은 호출자가 제공한다.
+ * [exercise]는 고른 채보로 운동한다. 무작위 채보는 운동 ID로 섞어 화면을 돌려도 같은 채보가 된다.
+ */
 @Composable
 fun WorkoutNavigation(
     repository: RecordRepository,
-    exercise: @Composable ((ExerciseRecord) -> Unit, () -> Unit, Boolean) -> Unit,
+    exercise: @Composable (Chart, (ExerciseRecord) -> Unit, () -> Unit, Boolean) -> Unit,
     records: @Composable () -> Unit,
     battleCamera: BattleCameraContent,
     modifier: Modifier = Modifier,
@@ -48,6 +56,7 @@ fun WorkoutNavigation(
     battle: BattleViewModel = viewModel(),
 ) {
     val nav = rememberNavController()
+    // 진행 중인 운동의 "운동ID/채보ID". 홈에 돌아오면 이 운동으로 다시 들어간다.
     var activeWorkoutId by rememberSaveable { mutableStateOf<String?>(null) }
     val home = { nav.popBackStack("home", inclusive = false); Unit }
     NavHost(nav, startDestination = "home", modifier = modifier) {
@@ -60,9 +69,7 @@ fun WorkoutNavigation(
                 Button(
                     onClick = {
                         if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
-                            val workoutId = UUID.randomUUID().toString()
-                            activeWorkoutId = workoutId
-                            nav.navigate("exercise/$workoutId") { launchSingleTop = true }
+                            nav.navigate(SELECT_ROUTE) { launchSingleTop = true }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -83,8 +90,22 @@ fun WorkoutNavigation(
                 ) { Text("운동 기록") }
             }
         }
+        composable(SELECT_ROUTE) {
+            ChartSelectScreen(
+                onSelect = { chartId ->
+                    if (nav.currentDestination?.route == SELECT_ROUTE && !state.saving && !state.saveFailed) {
+                        val path = "${UUID.randomUUID()}/$chartId"
+                        activeWorkoutId = path
+                        nav.navigate("exercise/$path") { popUpTo(SELECT_ROUTE) { inclusive = true } }
+                    }
+                },
+                onBack = home,
+            )
+        }
         composable(EXERCISE_ROUTE) { entry ->
             val workoutId = checkNotNull(entry.arguments?.getString("workoutId"))
+            val chartId = entry.arguments?.getString("chartId")
+            val chart = remember(workoutId, chartId) { chartOption(chartId).build(workoutId.hashCode().toLong()) }
             val ready = produceState(false, entry, state, repository) {
                 state.start(workoutId, repository)
                 value = true
@@ -127,6 +148,7 @@ fun WorkoutNavigation(
                 }
                 if (!state.saveFailed && !state.saving && state.result == null) Column(Modifier.weight(1f)) {
                     exercise(
+                        chart,
                         { record -> state.finish(workoutId, record) },
                         { confirmDiscard = true },
                         confirmDiscard,

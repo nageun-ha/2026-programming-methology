@@ -8,6 +8,7 @@ import com.example.prm_project.battle.Progress
 import com.example.prm_project.battle.RoomSnapshot
 import com.example.prm_project.battle.RoomStatus
 import com.example.prm_project.battle.SharedPose
+import com.example.prm_project.judge.ChartPick
 import com.example.prm_project.model.DetectionState
 import com.example.prm_project.model.Joint
 import com.example.prm_project.model.Landmark
@@ -62,7 +63,7 @@ class BattlePoseSharingTest {
     }
 
     private class Joined(val connection: MatchConnection) : MatchLobby {
-        override suspend fun createRoom(name: String, password: String) = LobbyResult.Joined(connection)
+        override suspend fun createRoom(name: String, password: String, chart: ChartPick) = LobbyResult.Joined(connection)
         override suspend fun joinRoom(name: String, password: String) = LobbyResult.Joined(connection)
     }
 

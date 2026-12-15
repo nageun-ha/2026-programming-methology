@@ -8,6 +8,8 @@ import com.example.prm_project.battle.PlayerSnapshot
 import com.example.prm_project.battle.Progress
 import com.example.prm_project.battle.RoomSnapshot
 import com.example.prm_project.battle.RoomStatus
+import com.example.prm_project.judge.ChartPick
+import com.example.prm_project.judge.DEMO_CHART
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +58,7 @@ class BattleLobbyViewModelTest {
 
     private class TestLobby(var result: () -> LobbyResult) : MatchLobby {
         val calls = mutableListOf<Pair<String, String>>()
-        override suspend fun createRoom(name: String, password: String) = result().also { calls += name to password }
+        override suspend fun createRoom(name: String, password: String, chart: ChartPick) = result().also { calls += name to password }
         override suspend fun joinRoom(name: String, password: String) = result().also { calls += name to password }
     }
 
@@ -85,6 +87,7 @@ class BattleLobbyViewModelTest {
         assertNull(vm.hosting)
         assertNotNull(vm.match)
         assertFalse(vm.match!!.isAi)
+        assertEquals(DEMO_CHART, vm.match!!.chart)
         vm.endMatch()
     }
 
@@ -134,6 +137,7 @@ class BattleLobbyViewModelTest {
         runCurrent()
         assertNotNull(vm.match)
         assertFalse(vm.match!!.isAi)
+        assertEquals(DEMO_CHART, vm.match!!.chart)
         vm.endMatch()
     }
 
@@ -162,5 +166,17 @@ class BattleLobbyViewModelTest {
         assertNull(vm.match)
         vm.cancelHosting()
         runCurrent()
+    }
+
+    @Test
+    fun `방에 들어가면 방장이 고른 채보로 대결한다`() = runTest(dispatcher) {
+        val connection = TestConnection("guest", isHost = false)
+        val pick = ChartPick("shuffle", 99L)
+        connection.room.value = connection.room.value!!.copy(chart = pick.encode())
+        val vm = newViewModel(TestLobby { LobbyResult.Joined(connection) })
+        vm.joinRoom("우리반", "1234")
+        runCurrent()
+        assertEquals(pick.chart(), vm.match!!.chart)
+        vm.endMatch()
     }
 }

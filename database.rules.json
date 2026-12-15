@@ -16,6 +16,10 @@
           ".write": "auth != null && !data.exists() && newData.parent().child('hostUid').val() === auth.uid",
           ".validate": "newData.isNumber()"
         },
+        "chart": {
+          ".write": "auth != null && !data.exists() && newData.parent().child('hostUid').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
         "status": {
           ".write": "auth != null && ((!data.exists() && newData.val() === 'waiting' && newData.parent().child('hostUid').val() === auth.uid) || (data.val() === 'waiting' && newData.val() === 'playing' && data.parent().child('hostUid').val() === auth.uid && data.parent().child('guestUid').exists()) || (data.val() === 'playing' && newData.val() === 'finished' && (data.parent().child('hostUid').val() === auth.uid || data.parent().child('guestUid').val() === auth.uid)))"
         },

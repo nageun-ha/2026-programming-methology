@@ -37,13 +37,15 @@ import com.example.prm_project.battle.CancelReason
 import com.example.prm_project.battle.BattleState
 import com.example.prm_project.battle.OpponentPose
 import com.example.prm_project.data.RecordRepository
-import com.example.prm_project.judge.DEMO_CHART
+import com.example.prm_project.judge.ChartPick
 import com.example.prm_project.judge.FakeExerciseSession
 import com.example.prm_project.judge.FramingHint
+import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ExerciseRecord
 import com.example.prm_project.model.PoseFrame
 import com.example.prm_project.pose.FakePoseSource
 import com.example.prm_project.ui.exercise.CameraPlaceholder
+import com.example.prm_project.ui.exercise.ChartSelectScreen
 import com.example.prm_project.ui.exercise.ExerciseScreen
 import com.example.prm_project.ui.exercise.ExerciseViewModel
 import com.example.prm_project.ui.navigation.WorkoutNavigationState
@@ -57,6 +59,7 @@ import kotlinx.coroutines.flow.StateFlow
  * 자세 프레임은 상대에게 보낼 내 자세다.
  */
 typealias BattleCameraContent = @Composable (
+    chart: Chart,
     render: @Composable (
         factory: ViewModelProvider.Factory,
         framingHint: FramingHint,
@@ -70,6 +73,9 @@ private const val PLAY_ROUTE = "battle/play/{workoutId}"
 private const val RESULT_ROUTE = "battle/result"
 private const val CREATE_ROUTE = "battle/create"
 private const val JOIN_ROUTE = "battle/join"
+
+/** 채보 선택. next는 고른 뒤 갈 곳이다(ai: AI 대결, create: 방 만들기). */
+private const val CHART_ROUTE = "battle/chart/{next}"
 
 private val PRE_START = setOf(BattlePhase.COUNTDOWN, BattlePhase.WAITING_START)
 private val IN_EXERCISE = PRE_START + BattlePhase.PLAYING
@@ -93,8 +99,8 @@ fun NavGraphBuilder.battleRoutes(
         val atLobby = { nav.currentDestination?.route == BATTLE_ROUTE }
         BattleLobby(
             startEnabled = canStart(),
-            onAiMatch = { if (canStart() && atLobby()) startAi() },
-            onCreateRoom = { if (canStart() && atLobby()) nav.navigate(CREATE_ROUTE) { launchSingleTop = true } },
+            onAiMatch = { if (canStart() && atLobby()) nav.navigate("battle/chart/ai") { launchSingleTop = true } },
+            onCreateRoom = { if (canStart() && atLobby()) nav.navigate("battle/chart/create") { launchSingleTop = true } },
             onJoinRoom = { if (canStart() && atLobby()) nav.navigate(JOIN_ROUTE) { launchSingleTop = true } },
             onHome = home,
             showDebug = BuildConfig.DEBUG,
@@ -102,6 +108,23 @@ fun NavGraphBuilder.battleRoutes(
             onUseFakeExercise = { battle.useFakeExercise = it },
             gradeOrder = battle.fakeGradeOrder,
             onGradeOrder = { battle.fakeGradeOrder = it },
+        )
+    }
+
+    composable(CHART_ROUTE) { entry ->
+        val toAi = entry.arguments?.getString("next") == "ai"
+        val atChart = { nav.currentBackStackEntry === entry }
+        ChartSelectScreen(
+            onSelect = { id ->
+                if (canStart() && atChart()) {
+                    // 고를 때마다 새 seed라 무작위 섞기는 대결마다 순서가 바뀐다. 손님은 방에 저장된 같은 seed를 쓴다.
+                    battle.chartPick = ChartPick.random(id)
+                    if (toAi) startAi() else nav.navigate(CREATE_ROUTE) { popUpTo(BATTLE_ROUTE) }
+                }
+            },
+            onBack = { nav.popBackStack(BATTLE_ROUTE, inclusive = false) },
+            title = if (toAi) "AI와 무엇을 할까요?" else "방에서 무엇을 할까요?",
+            backLabel = "뒤로",
         )
     }
 
@@ -212,7 +235,7 @@ fun NavGraphBuilder.battleRoutes(
             if (BuildConfig.DEBUG && match.useFakeExercise) {
                 val cycle = match.gradeOrder.cycle
                 val factory = remember(match) {
-                    ExerciseViewModel.factory(DEMO_CHART) { scope, chart ->
+                    ExerciseViewModel.factory(match.chart) { scope, chart ->
                         FakeExerciseSession(scope, chart = chart, gradeCycle = cycle)
                     }
                 }
@@ -220,7 +243,7 @@ fun NavGraphBuilder.battleRoutes(
                 val frames = remember(match) { FakePoseSource().frames }
                 exerciseContent(factory, FramingHint.OK, frames) { CameraPlaceholder(it) }
             } else {
-                camera(exerciseContent)
+                camera(match.chart, exerciseContent)
             }
         } else {
             BattleWaiting(

@@ -16,12 +16,17 @@ data class PlayerSnapshot(
     val beatIndex: Int = 0,
 )
 
-/** 방 하나의 현재 값. */
+/**
+ * 방 하나의 현재 값.
+ *
+ * @property chart 방장이 고른 채보([com.example.prm_project.judge.ChartPick.encode]). 없으면 기본 채보다.
+ */
 data class RoomSnapshot(
     val hostUid: String,
     val guestUid: String?,
     val status: RoomStatus,
     val players: Map<String, PlayerSnapshot>,
+    val chart: String? = null,
 )
 
 /** 내가 보내는 진행 값. */

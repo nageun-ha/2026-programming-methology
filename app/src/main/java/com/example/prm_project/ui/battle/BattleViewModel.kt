@@ -16,6 +16,8 @@ import com.example.prm_project.battle.MatchConnection
 import com.example.prm_project.battle.MatchLobby
 import com.example.prm_project.battle.RoomSnapshot
 import com.example.prm_project.battle.SharedPose
+import com.example.prm_project.judge.ChartPick
+import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ExerciseState
 import com.example.prm_project.model.Grade
 import com.example.prm_project.model.PoseFrame
@@ -43,7 +45,7 @@ enum class FakeGradeOrder(val label: String, val cycle: List<Grade>) {
  */
 class BattleViewModel(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
-    private val aiConnection: (CoroutineScope) -> MatchConnection = { FakeMatchConnection(it) },
+    private val aiConnection: (CoroutineScope, Chart) -> MatchConnection = { scope, chart -> FakeMatchConnection(scope, chart) },
     lobbyFactory: () -> MatchLobby = { FirebaseLobby() },
 ) : ViewModel() {
 
@@ -57,6 +59,8 @@ class BattleViewModel(
         val gradeOrder: FakeGradeOrder,
         /** 이 대결에서 내 자세를 상대에게 보내는지. AI 대결은 보내지 않는다. */
         val sharePose: Boolean,
+        /** 이 대결의 채보. 방장이 고른 채보이고, 두 사람이 같은 채보를 한다. */
+        val chart: Chart,
     )
 
     /** 방장이 손님을 기다리는 방. */
@@ -84,6 +88,9 @@ class BattleViewModel(
     /** 온라인 대결에서 내 관절 위치를 상대에게 보낼지. 방 만들기·입장 화면의 스위치다. 앱을 끄기 전까지 유지된다. */
     var sharePose by mutableStateOf(true)
 
+    /** AI 대결과 방 만들기에서 쓸 채보. 채보 선택 화면에서 고른다. 손님은 방에 저장된 채보를 쓴다. */
+    var chartPick by mutableStateOf(ChartPick.DEFAULT)
+
     /** 운동 세션을 시작해야 하면 true. 한 번 true가 되면 대결이 끝날 때까지 유지된다. */
     var exerciseStartRequested by mutableStateOf(false)
         private set
@@ -102,24 +109,24 @@ class BattleViewModel(
     private var attached: StateFlow<ExerciseState>? = null
     private var exerciseJob: Job? = null
     private var hostingJob: Job? = null
-    private var lastRoom: Pair<String, String>? = null
+    private var lastRoom: Triple<String, String, ChartPick>? = null
     private var attachedPoses: Flow<PoseFrame>? = null
     private var poseJob: Job? = null
     private var lastPoseAt: Long? = null
     private var inBackground = false
 
     /** AI 상대와 새 대결을 시작하고 운동 ID를 돌려준다. */
-    fun startAiMatch(): String = startMatch(aiConnection(viewModelScope), isAi = true)
+    fun startAiMatch(): String = chartPick.let { startMatch(aiConnection(viewModelScope, it.chart()), isAi = true, it) }
 
     /** 이름과 비밀번호로 방을 만들고 손님을 기다린다. 손님이 연결되면 대결이 시작된다. */
-    fun createRoom(name: String, password: String) = lobbyCall({ lobby.createRoom(name, password) }) { connection ->
-        lastRoom = name to password
+    fun createRoom(name: String, password: String, chart: ChartPick = chartPick) = lobbyCall({ lobby.createRoom(name, password, chart) }) { connection ->
+        lastRoom = Triple(name, password, chart)
         waitForGuest(Hosting(name, password, connection))
     }
 
     /** 이름과 비밀번호로 방에 들어가 대결을 시작한다. */
     fun joinRoom(name: String, password: String) = lobbyCall({ lobby.joinRoom(name, password) }) { connection ->
-        startMatch(connection, isAi = false)
+        startMatch(connection, isAi = false, ChartPick.decode(connection.room.value?.chart))
     }
 
     /** 손님을 기다리다 나간다. 방장은 방을 지운다. */
@@ -136,13 +143,13 @@ class BattleViewModel(
     /** 시작 전에 손님이 나갔다. 방을 지운 뒤 같은 이름과 비밀번호로 다시 만든다. */
     fun recreateRoom() {
         val old = match?.connection ?: return
-        val (name, password) = lastRoom ?: return
+        val (name, password, chart) = lastRoom ?: return
         endMatch()
         lobbyBusy = true
         viewModelScope.launch {
             old.leave(forfeit = false)
             lobbyBusy = false
-            createRoom(name, password)
+            createRoom(name, password, chart)
         }
     }
 
@@ -204,7 +211,7 @@ class BattleViewModel(
         match?.connection?.close()
     }
 
-    private fun startMatch(connection: MatchConnection, isAi: Boolean): String {
+    private fun startMatch(connection: MatchConnection, isAi: Boolean, chart: ChartPick): String {
         endMatch()
         exerciseStartRequested = false
         stopRequest = null
@@ -212,7 +219,7 @@ class BattleViewModel(
         val workoutId = UUID.randomUUID().toString()
         val driver = BattleDriver(viewModelScope, connection, clock, ::onExerciseCommand)
         val share = !isAi && sharePose
-        match = Match(workoutId, connection, driver, isAi, useFakeExercise, fakeGradeOrder, share)
+        match = Match(workoutId, connection, driver, isAi, useFakeExercise, fakeGradeOrder, share, chart.chart())
         if (!isAi && !share) connection.sendPose(null)
         return workoutId
     }
@@ -236,7 +243,7 @@ class BattleViewModel(
                 room.connection.close()
                 lobbyError = LobbyError.ROOM_CLOSED
             } else {
-                startMatch(room.connection, isAi = false)
+                startMatch(room.connection, isAi = false, ChartPick.decode(snapshot.chart))
             }
         }
     }

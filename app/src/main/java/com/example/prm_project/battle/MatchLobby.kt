@@ -1,5 +1,6 @@
 package com.example.prm_project.battle
 
+import com.example.prm_project.judge.ChartPick
 import java.security.MessageDigest
 
 /** 방 만들기·입장에서 사용자에게 보여 줄 오류. */
@@ -27,8 +28,11 @@ sealed interface LobbyResult {
 
 /** 이름과 비밀번호로 방을 만들고 들어간다. 화면은 이 인터페이스만 보고 Firebase를 직접 참조하지 않는다. */
 interface MatchLobby {
-    /** 방을 만든다. 방장은 손님을 기다리는 동안 [MatchConnection.room]으로 입장을 본다. */
-    suspend fun createRoom(name: String, password: String): LobbyResult
+    /**
+     * [chart] 채보로 방을 만든다. 방장은 손님을 기다리는 동안 [MatchConnection.room]으로 입장을 본다.
+     * 채보를 저장하지 못하면 기본 채보 방이 된다. 실제로 쓰는 채보는 [RoomSnapshot.chart]에 있다.
+     */
+    suspend fun createRoom(name: String, password: String, chart: ChartPick): LobbyResult
 
     /** 방에 들어간다. 없는 방, 꽉 찬 방, 시작한 방, 방장이 나간 방은 쓰기 전에 걸러 낸다. */
     suspend fun joinRoom(name: String, password: String): LobbyResult
