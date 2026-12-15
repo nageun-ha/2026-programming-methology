@@ -28,6 +28,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.prm_project.battle.BattleRules
+import com.example.prm_project.clip.ClipRecorder
+import com.example.prm_project.judge.ExerciseSession
+import com.example.prm_project.model.ExercisePhase
+import java.io.File
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import androidx.lifecycle.viewModelScope
 import com.example.prm_project.data.CalibrationConfigStore
 import com.example.prm_project.data.RecordDatabase
 import com.example.prm_project.data.RecordRepository
@@ -68,7 +75,7 @@ class MainActivity : ComponentActivity() {
                             CameraExercise(onFinished, onCancelReady, exitConfirmationVisible)
                         },
                         records = { ExerciseGrassRoute(repository) },
-                        battleCamera = { render -> CameraJudging(BattleRules::calibration, render) },
+                        battleCamera = { render -> CameraJudging(BattleRules::calibration, recordClip = true, content = render) },
                         modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                     )
                 }
@@ -86,17 +93,19 @@ private fun CameraExercise(
     onFinished: (ExerciseRecord) -> Unit,
     onCancelReady: () -> Unit,
     exitConfirmationVisible: Boolean,
-) = CameraJudging({ it }) { factory, framing, frames, camera ->
+) = CameraJudging({ it }, recordClip = true) { factory, framing, frames, camera ->
     ExerciseScreen(factory, onFinished, onCancelReady, exitConfirmationVisible, framingHint = framing, cameraContent = camera, poseFrames = frames)
 }
 
 /**
  * 카메라 권한을 확인하고, 카메라 판정 세션 팩토리와 자세 안내, 자세 프레임, 카메라 화면을 [content]에 넘긴다.
  * [calibrate]는 저장된 보정값을 이 운동에 맞게 바꾼다(대결은 허용 오차 보정을 0으로 고정).
+ * [recordClip]이면 운동 장면을 결과 화면에서 저장할 수 있는 클립으로 녹화한다.
  */
 @Composable
 private fun CameraJudging(
     calibrate: (CalibrationConfig) -> CalibrationConfig,
+    recordClip: Boolean = false,
     content: @Composable (ViewModelProvider.Factory, FramingHint, Flow<PoseFrame>, @Composable (Modifier) -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
@@ -113,6 +122,7 @@ private fun CameraJudging(
     val factory = remember(camera) {
         ExerciseViewModel.factory(DEMO_CHART) { scope, chart ->
             RealExerciseSession(scope, camera.source.frames, chart, POSES, calibrate(camera.calibration))
+                .let { if (recordClip) camera.recordClip(it) else it }
         }
     }
     // 프레임이 없으면(사람 없음) NOT_VISIBLE로 남아 준비 카운트다운이 멈춘다.
@@ -136,6 +146,34 @@ private val POSES = TARGET_POSES.associateBy { it.id }
 class CameraPoseHolder(application: Application) : AndroidViewModel(application) {
     val source = CameraPoseSource(application)
     val calibration = CalibrationConfigStore(application).load()
+    private var clip: ClipRecorder? = null
+    private var clipJob: Job? = null
 
-    override fun onCleared() = source.close()
+    /**
+     * [session]이 진행되는 동안(첫 PLAYING부터) 쇼츠용 클립을 녹화한다. 운동이 끝나거나 [ExerciseSession.stop]되면
+     * 파일을 닫아 결과 화면에서 저장할 수 있게 한다. 끝내지 않고 나가면 [onCleared]에서 지운다.
+     */
+    fun recordClip(session: ExerciseSession): ExerciseSession {
+        clipJob?.cancel()
+        clip?.close()
+        val recorder = ClipRecorder(File(getApplication<Application>().cacheDir, "clips/workout.mp4")).also { clip = it }
+        source.onCameraFrame = recorder::offer
+        clipJob = viewModelScope.launch {
+            launch { source.frames.collect { recorder.pose = it } }
+            session.state.collect {
+                recorder.state = it
+                if (it.phase == ExercisePhase.PLAYING) recorder.start()
+                if (it.phase == ExercisePhase.FINISHED) recorder.stop()
+            }
+        }
+        return object : ExerciseSession by session {
+            override fun stop(): ExerciseRecord = session.stop().also { recorder.stop() }
+        }
+    }
+
+    override fun onCleared() {
+        source.onCameraFrame = null
+        clip?.close()
+        source.close()
+    }
 }
