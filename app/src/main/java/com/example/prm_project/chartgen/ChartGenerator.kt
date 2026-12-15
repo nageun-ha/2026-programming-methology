@@ -13,6 +13,7 @@ import com.example.prm_project.model.Joint
 import com.example.prm_project.model.PoseFrame
 import com.example.prm_project.model.TargetPose
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -50,7 +51,41 @@ data class AngleSample(val timeMs: Long, val angles: Map<Joint, Float>, val bone
 /** 자동 생성한 채보와, 채보가 쓰는 자세(기존 자세 포함). */
 data class GeneratedChart(val chart: Chart, val poses: List<TargetPose>)
 
-fun List<PoseFrame>.toAngleSamples(): List<AngleSample> = map { AngleSample(it.timestampMs, angles(it), boneDirections(it)) }
+fun List<PoseFrame>.toAngleSamples(): List<AngleSample> = map { AngleSample(it.timestampMs, angles(it), guideBones(it)) }
+
+/** 팔다리 사슬(위쪽 뼈 to 아래쪽 뼈). 뿌리·가운데·끝 관절은 뼈의 from/to로 얻는다. */
+private val LIMBS = listOf(
+    Bone.LEFT_UPPER_ARM to Bone.LEFT_FOREARM, Bone.RIGHT_UPPER_ARM to Bone.RIGHT_FOREARM,
+    Bone.LEFT_THIGH to Bone.LEFT_SHIN, Bone.RIGHT_THIGH to Bone.RIGHT_SHIN,
+)
+
+/**
+ * 채보 그림용 뼈 방향. 측면 영상처럼 한쪽 팔다리가 가려져도 그림이 기본값(아래로 늘어짐)으로 깨지지 않게 메운다.
+ * 판정 각도([angles])에는 쓰지 않는다.
+ *
+ * - 가운데 관절(팔꿈치·무릎)이 가려지고 끝이 보이면 뿌리→끝 직선 방향을 두 뼈에 넣는다.
+ * - 끝(손목·발목)만 가려지면 위쪽 뼈 방향으로 곧게 연장한다.
+ * - 그래도 빈 뼈는 반대쪽 같은 뼈 값을 복사한다(반대쪽 몸에 가려졌다고 본다).
+ */
+fun guideBones(frame: PoseFrame): Map<Bone, Float> {
+    val bones = boneDirections(frame).toMutableMap()
+    val lm = frame.landmarks
+    fun dir(a: Joint, b: Joint): Float? {
+        val p = lm[a] ?: return null
+        val q = lm[b] ?: return null
+        val dx = (q.x - p.x) * frame.imageWidth
+        val dy = (q.y - p.y) * frame.imageHeight
+        return if (dx == 0f && dy == 0f) null else Math.toDegrees(atan2(dy, dx).toDouble()).toFloat()
+    }
+    for ((upper, lower) in LIMBS) {
+        if (upper.to.single() !in lm) dir(upper.from.single(), lower.to.single())?.let { bones[upper] = it; bones[lower] = it }
+        else if (lower.to.single() !in lm) bones[upper]?.let { bones[lower] = it }
+    }
+    for (bone in Bone.entries) {
+        if (bone !in bones) bones[Bone.valueOf(bone.name.replace("LEFT", "#").replace("RIGHT", "LEFT").replace("#", "RIGHT"))]?.let { bones[bone] = it }
+    }
+    return bones
+}
 
 /**
  * 운동 영상의 각도 시계열로 채보를 만든다. 박자에 맞춰 자르지 않고, 먼저 멈추거나 방향을 바꾸는 순간(핵심 자세)을 찾고

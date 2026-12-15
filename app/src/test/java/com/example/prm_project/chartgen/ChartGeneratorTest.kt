@@ -2,7 +2,12 @@ package com.example.prm_project.chartgen
 
 import com.example.prm_project.judge.GradeThresholds
 import com.example.prm_project.judge.JOINT_ANGLES
+import com.example.prm_project.judge.boneDirections
 import com.example.prm_project.judge.matchRate
+import com.example.prm_project.model.Bone
+import com.example.prm_project.model.DetectionState
+import com.example.prm_project.model.Landmark
+import com.example.prm_project.model.PoseFrame
 import com.example.prm_project.model.ChartItem
 import com.example.prm_project.model.Joint
 import org.junit.Assert.assertEquals
@@ -84,5 +89,43 @@ class ChartGeneratorTest {
         }
         assertEquals(2, beatsPerRep(holdMs = 800, moveMs = 200))
         assertEquals(3, beatsPerRep(holdMs = 1000, moveMs = 500))
+    }
+
+    /** 측면 팔굽혀펴기(오른쪽이 카메라 쪽): 머리가 오른쪽, 왼팔·왼다리는 곧게. 100x100이라 정규화 좌표 = 픽셀 비율. */
+    private val side = mapOf(
+        Joint.NOSE to (0.9f to 0.3f),
+        Joint.LEFT_SHOULDER to (0.7f to 0.4f), Joint.RIGHT_SHOULDER to (0.7f to 0.4f),
+        Joint.LEFT_ELBOW to (0.7f to 0.6f), Joint.RIGHT_ELBOW to (0.7f to 0.6f),
+        Joint.LEFT_WRIST to (0.7f to 0.8f), Joint.RIGHT_WRIST to (0.8f to 0.7f), // 오른 손목만 꺾음: 복사와 연장이 구분되게
+        Joint.LEFT_HIP to (0.4f to 0.4f), Joint.RIGHT_HIP to (0.4f to 0.4f),
+        Joint.LEFT_KNEE to (0.25f to 0.5f), Joint.RIGHT_KNEE to (0.25f to 0.3f), // 오른 무릎만 굽힘: 복사와 연결이 구분되게
+        Joint.LEFT_ANKLE to (0.1f to 0.6f), Joint.RIGHT_ANKLE to (0.1f to 0.6f),
+    )
+
+    private fun frame(hidden: Set<Joint> = emptySet()) = PoseFrame(
+        landmarks = (side - hidden).mapValues { (_, p) -> Landmark(p.first, p.second, 1f) },
+        imageWidth = 100, imageHeight = 100, timestampMs = 0, detection = DetectionState.DETECTED,
+    )
+
+    @Test
+    fun `T6 무릎만 가려지면 골반에서 보이는 발목까지 직선으로 잇는다`() {
+        val b = guideBones(frame(hidden = setOf(Joint.LEFT_KNEE)))
+        val hipToAnkle = boneDirections(frame()).getValue(Bone.LEFT_THIGH) // 무릎이 골반-발목 직선 위라 같은 방향
+        assertEquals(hipToAnkle, b.getValue(Bone.LEFT_THIGH), 0.5f)
+        assertEquals(hipToAnkle, b.getValue(Bone.LEFT_SHIN), 0.5f)
+    }
+
+    @Test
+    fun `T7 팔이 통째로 가려지면 반대쪽 팔을 복사하고 손목만 가려지면 위팔 방향으로 연장한다`() {
+        val whole = guideBones(frame(hidden = setOf(Joint.LEFT_ELBOW, Joint.LEFT_WRIST)))
+        assertEquals(whole.getValue(Bone.RIGHT_UPPER_ARM), whole.getValue(Bone.LEFT_UPPER_ARM), 0f)
+        assertEquals(whole.getValue(Bone.RIGHT_FOREARM), whole.getValue(Bone.LEFT_FOREARM), 0f)
+        val wristOnly = guideBones(frame(hidden = setOf(Joint.LEFT_WRIST)))
+        assertEquals(wristOnly.getValue(Bone.LEFT_UPPER_ARM), wristOnly.getValue(Bone.LEFT_FOREARM), 0f)
+    }
+
+    @Test
+    fun `T8 다 보이면 boneDirections 그대로다`() {
+        assertEquals(boneDirections(frame()), guideBones(frame()))
     }
 }
