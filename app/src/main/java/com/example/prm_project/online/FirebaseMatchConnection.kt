@@ -1,0 +1,193 @@
+package com.example.prm_project.online
+
+import com.example.prm_project.battle.MatchConnection
+import com.example.prm_project.battle.PlayerSnapshot
+import com.example.prm_project.battle.Progress
+import com.example.prm_project.battle.RoomSnapshot
+import com.example.prm_project.battle.RoomStatus
+import com.google.android.gms.tasks.Task
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ValueEventListener
+import java.util.logging.Level
+import java.util.logging.Logger
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+
+/**
+ * Firebase Realtime Database의 방 하나(`rooms/{key}`)와의 연결. 방 만들기나 입장에 성공한 뒤에 [open]으로 리스너를 붙인다.
+ *
+ * `.info/connected`가 true가 될 때마다 onDisconnect(`connected=false`)를 먼저 등록하고 그다음 `connected=true`를 쓴다.
+ * onDisconnect는 한 번 실행되면 사라지므로 다시 연결될 때마다 등록한다. 입장용 쓰기는 반복하지 않는다.
+ *
+ * @param initial 방 만들기·입장 때 알고 있는 방 값. 리스너의 첫 값이 오기 전까지 쓴다.
+ */
+class FirebaseMatchConnection(
+    private val db: FirebaseDatabase,
+    private val key: String,
+    override val myUid: String,
+    override val isHost: Boolean,
+    initial: RoomSnapshot,
+) : MatchConnection {
+    private val roomRef = db.getReference(ROOMS).child(key)
+    private val connectedRef = roomRef.child(PLAYERS).child(myUid).child(CONNECTED)
+    private val infoRef = db.getReference(".info/connected")
+
+    private val _room = MutableStateFlow<RoomSnapshot?>(initial)
+    override val room: StateFlow<RoomSnapshot?> = _room.asStateFlow()
+    private val _serverConnected = MutableStateFlow(false)
+    override val serverConnected: StateFlow<Boolean> = _serverConnected.asStateFlow()
+
+    private var presenceOn = false
+    private var roomOn = false
+
+    private val roomListener = object : ValueEventListener {
+        override fun onDataChange(snapshot: DataSnapshot) {
+            _room.value = parseRoom(snapshot)
+        }
+
+        override fun onCancelled(error: DatabaseError) {
+            logger.log(Level.WARNING, "Room listener cancelled: ${error.message}")
+        }
+    }
+
+    private val presenceListener = object : ValueEventListener {
+        override fun onDataChange(snapshot: DataSnapshot) {
+            val connected = snapshot.getValue(Boolean::class.java) == true
+            if (connected && presenceOn) {
+                connectedRef.onDisconnect().setValue(false).addOnSuccessListener {
+                    if (presenceOn) connectedRef.setValue(true)
+                }
+            }
+            _serverConnected.value = connected
+        }
+
+        override fun onCancelled(error: DatabaseError) = Unit
+    }
+
+    /** 방 리스너와 연결 상태 리스너를 붙인다. */
+    fun open() {
+        if (!roomOn) {
+            roomOn = true
+            roomRef.addValueEventListener(roomListener)
+        }
+        if (!presenceOn) {
+            presenceOn = true
+            infoRef.addValueEventListener(presenceListener)
+        }
+    }
+
+    override suspend fun sendReady() = roomRef.child(PLAYERS).child(myUid).child("ready").setValue(true).succeeded()
+
+    override suspend fun startPlaying() = roomRef.child(STATUS).setValue(PLAYING).succeeded()
+
+    override suspend fun sendProgress(progress: Progress) =
+        roomRef.child(PLAYERS).child(myUid).updateChildren(progress.toMap()).succeeded()
+
+    override suspend fun finishRun(progress: Progress) =
+        roomRef.child(PLAYERS).child(myUid).updateChildren(progress.toMap() + (FINISHED to true)).succeeded()
+
+    override suspend fun closeMatch() = roomRef.child(STATUS).setValue(FINISHED_STATUS).succeeded()
+
+    override suspend fun claimOpponentDropped(progress: Progress): Boolean {
+        val me = "$PLAYERS/$myUid"
+        val update = progress.toMap().mapKeys { "$me/${it.key}" } + mapOf("$me/$FINISHED" to true, STATUS to FINISHED_STATUS)
+        return roomRef.updateChildren(update).succeeded()
+    }
+
+    override suspend fun leave(forfeit: Boolean) {
+        stopPresence()
+        val current = _room.value ?: return
+        when {
+            current.status == RoomStatus.WAITING && isHost -> {
+                connectedRef.onDisconnect().cancel()
+                db.reference.updateChildren(mapOf("$ROOMS/$key" to null, "$SECRETS/$key" to null)).succeeded()
+            }
+            current.status == RoomStatus.PLAYING && forfeit ->
+                roomRef.updateChildren(mapOf("$PLAYERS/$myUid/$CONNECTED" to false, STATUS to FINISHED_STATUS)).succeeded()
+            current.status != RoomStatus.FINISHED -> connectedRef.setValue(false).succeeded()
+        }
+    }
+
+    override fun close() {
+        stopPresence()
+        if (roomOn) {
+            roomOn = false
+            roomRef.removeEventListener(roomListener)
+        }
+    }
+
+    private fun stopPresence() {
+        if (!presenceOn) return
+        presenceOn = false
+        infoRef.removeEventListener(presenceListener)
+    }
+
+    private fun Progress.toMap(): Map<String, Any> = mapOf("score" to score, "combo" to combo, "beatIndex" to beatIndex)
+
+    companion object {
+        const val ROOMS = "rooms"
+        const val SECRETS = "roomSecrets"
+        const val PLAYERS = "players"
+        const val STATUS = "status"
+        const val CONNECTED = "connected"
+        const val FINISHED = "finished"
+        const val WAITING = "waiting"
+        const val PLAYING = "playing"
+        const val FINISHED_STATUS = "finished"
+
+        private val logger = Logger.getLogger("FirebaseMatchConnection")
+
+        /** 방 값을 읽는다. 방이 없거나 방장이 없으면 null. */
+        fun parseRoom(snapshot: DataSnapshot): RoomSnapshot? {
+            if (!snapshot.exists()) return null
+            val host = snapshot.child("hostUid").getValue(String::class.java) ?: return null
+            val status = when (snapshot.child(STATUS).getValue(String::class.java)) {
+                PLAYING -> RoomStatus.PLAYING
+                FINISHED_STATUS -> RoomStatus.FINISHED
+                else -> RoomStatus.WAITING
+            }
+            val players = snapshot.child(PLAYERS).children.mapNotNull { player ->
+                val uid = player.key ?: return@mapNotNull null
+                uid to PlayerSnapshot(
+                    ready = player.bool("ready"),
+                    connected = player.bool(CONNECTED),
+                    finished = player.bool(FINISHED),
+                    score = player.int("score"),
+                    combo = player.int("combo"),
+                    beatIndex = player.int("beatIndex"),
+                )
+            }.toMap()
+            return RoomSnapshot(host, snapshot.child("guestUid").getValue(String::class.java), status, players)
+        }
+
+        /** 새 참가자의 초기 값. 연결 표시는 onDisconnect를 등록한 뒤에 true로 바꾼다. */
+        fun newPlayer(): Map<String, Any> =
+            mapOf("ready" to false, CONNECTED to false, FINISHED to false, "score" to 0, "combo" to 0, "beatIndex" to 0)
+
+        private fun DataSnapshot.bool(name: String) = child(name).getValue(Boolean::class.java) == true
+        private fun DataSnapshot.int(name: String) = child(name).getValue(Long::class.java)?.toInt() ?: 0
+    }
+}
+
+/** 작업이 끝날 때까지 기다린다. 실패하면 예외를 던진다. 완료 콜백은 메인 스레드에서 온다. */
+internal suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
+    addOnCompleteListener { task ->
+        val error = task.exception
+        if (task.isSuccessful) cont.resume(task.result) else cont.resumeWithException(error ?: IllegalStateException("Task failed"))
+    }
+}
+
+/** 쓰기가 서버에서 받아들여졌으면 true, 거부되거나 실패했으면 false. */
+internal suspend fun Task<Void>.succeeded(): Boolean = try {
+    await()
+    true
+} catch (error: Exception) {
+    if (error is kotlin.coroutines.cancellation.CancellationException) throw error
+    false
+}

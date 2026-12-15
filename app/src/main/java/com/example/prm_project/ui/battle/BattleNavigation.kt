@@ -27,6 +27,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.example.prm_project.BuildConfig
 import com.example.prm_project.battle.BattlePhase
+import com.example.prm_project.battle.CancelReason
 import com.example.prm_project.battle.BattleState
 import com.example.prm_project.data.RecordRepository
 import com.example.prm_project.judge.DEMO_CHART
@@ -50,6 +51,8 @@ typealias BattleCameraContent = @Composable (
 const val BATTLE_ROUTE = "battle"
 private const val PLAY_ROUTE = "battle/play/{workoutId}"
 private const val RESULT_ROUTE = "battle/result"
+private const val CREATE_ROUTE = "battle/create"
+private const val JOIN_ROUTE = "battle/join"
 
 private val PRE_START = setOf(BattlePhase.COUNTDOWN, BattlePhase.WAITING_START)
 private val IN_EXERCISE = PRE_START + BattlePhase.PLAYING
@@ -70,9 +73,12 @@ fun NavGraphBuilder.battleRoutes(
     val canStart = { !workouts.saving && !workouts.saveFailed }
 
     composable(BATTLE_ROUTE) {
+        val atLobby = { nav.currentDestination?.route == BATTLE_ROUTE }
         BattleLobby(
             startEnabled = canStart(),
-            onAiMatch = { if (canStart() && nav.currentDestination?.route == BATTLE_ROUTE) startAi() },
+            onAiMatch = { if (canStart() && atLobby()) startAi() },
+            onCreateRoom = { if (canStart() && atLobby()) nav.navigate(CREATE_ROUTE) { launchSingleTop = true } },
+            onJoinRoom = { if (canStart() && atLobby()) nav.navigate(JOIN_ROUTE) { launchSingleTop = true } },
             onHome = home,
             showDebug = BuildConfig.DEBUG,
             useFakeExercise = battle.useFakeExercise,
@@ -82,12 +88,37 @@ fun NavGraphBuilder.battleRoutes(
         )
     }
 
+    composable(CREATE_ROUTE) {
+        val hosting = battle.hosting
+        val toLobby = { battle.lobbyError = null; nav.popBackStack(BATTLE_ROUTE, inclusive = false); Unit }
+        OnMatchStarted(battle, nav)
+        if (hosting != null) {
+            val cancel = { battle.cancelHosting(); toLobby() }
+            BackHandler(onBack = cancel)
+            RoomWaitingScreen(hosting.name, hosting.password, onCancel = cancel)
+        } else {
+            RoomForm(battle, "방 만들기", "만들기", onCancel = toLobby, onSubmit = battle::createRoom)
+        }
+    }
+
+    composable(JOIN_ROUTE) {
+        OnMatchStarted(battle, nav)
+        RoomForm(
+            battle,
+            "방 들어가기",
+            "입장",
+            onCancel = { battle.lobbyError = null; nav.popBackStack(BATTLE_ROUTE, inclusive = false) },
+            onSubmit = battle::joinRoom,
+        )
+    }
+
     composable(PLAY_ROUTE) { entry ->
         val workoutId = checkNotNull(entry.arguments?.getString("workoutId"))
         val match = battle.match
         // 강제 종료 뒤 복원됐거나 이미 끝난 대결이면 이어 하지 않고 홈으로 간다.
+        // 다른 화면으로 넘어가는 중에 대결을 정리한 경우에는 홈으로 보내지 않는다.
         if (match == null || match.workoutId != workoutId) {
-            LaunchedEffect(Unit) { home() }
+            LaunchedEffect(Unit) { if (nav.currentBackStackEntry === entry) home() }
             return@composable
         }
         val ready = produceState(false, entry, workouts, repository) {
@@ -121,11 +152,31 @@ fun NavGraphBuilder.battleRoutes(
             }
         }
         if (state.phase == BattlePhase.CANCELLED) {
+            // 시작 전에 손님이 나가면 방장은 같은 이름으로 방을 다시 만들고, 방이 사라지면 손님은 홈으로 간다.
+            val recreate = !match.isAi && match.connection.isHost && state.cancelReason == CancelReason.OPPONENT_LEFT
             AlertDialog(
                 onDismissRequest = {},
                 title = { Text("대결이 취소됐어요") },
-                text = { Text("상대가 나갔거나 방이 닫혔어요.") },
-                confirmButton = { TextButton(onClick = { battle.endMatch(); home() }) { Text("확인") } },
+                text = {
+                    Text(
+                        if (recreate) "상대가 나갔어요. 같은 이름과 비밀번호로 방을 다시 만들어요."
+                        else if (state.cancelReason == CancelReason.OPPONENT_LEFT) "상대가 나갔어요."
+                        else "방장이 나가 방이 닫혔어요.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (recreate) {
+                            workouts.leave(workoutId)
+                            battle.recreateRoom()
+                            nav.navigate(CREATE_ROUTE) { popUpTo(BATTLE_ROUTE) }
+                        } else {
+                            workouts.leave(workoutId)
+                            battle.endMatch()
+                            home()
+                        }
+                    }) { Text("확인") }
+                },
             )
         }
 
@@ -161,10 +212,10 @@ fun NavGraphBuilder.battleRoutes(
         }
     }
 
-    composable(RESULT_ROUTE) {
+    composable(RESULT_ROUTE) { entry ->
         val match = battle.match
         if (match == null) {
-            LaunchedEffect(Unit) { home() }
+            LaunchedEffect(Unit) { if (nav.currentBackStackEntry === entry) home() }
             return@composable
         }
         val state by match.driver.state.collectAsStateWithLifecycle()
@@ -176,8 +227,17 @@ fun NavGraphBuilder.battleRoutes(
             saving = workouts.saving,
             saveFailed = workouts.saveFailed,
             onRetrySave = workouts::retry,
-            rematchEnabled = canStart() && match.isAi,
-            onRematch = { if (canStart()) startAi() },
+            rematchEnabled = canStart(),
+            // 재대결은 새 방으로 한다. 온라인은 대결 시작 화면으로 돌아간다.
+            onRematch = {
+                if (canStart()) {
+                    if (match.isAi) startAi()
+                    else {
+                        battle.endMatch()
+                        nav.navigate(BATTLE_ROUTE) { popUpTo(BATTLE_ROUTE) { inclusive = true } }
+                    }
+                }
+            },
             onHome = finish,
             showDebug = BuildConfig.DEBUG,
         )
@@ -185,6 +245,41 @@ fun NavGraphBuilder.battleRoutes(
 }
 
 private val TERMINAL = setOf(BattlePhase.DECIDED, BattlePhase.UNCONFIRMED, BattlePhase.LEFT, BattlePhase.CANCELLED)
+
+/** 방 만들기·입장으로 대결이 시작되면 운동 화면으로 간다. */
+@Composable
+private fun OnMatchStarted(battle: BattleViewModel, nav: NavController) {
+    val workoutId = battle.match?.workoutId
+    LaunchedEffect(workoutId) {
+        if (workoutId != null) nav.navigate("battle/play/$workoutId") { popUpTo(BATTLE_ROUTE) }
+    }
+}
+
+/** 방 이름과 비밀번호 입력. 입력이 바뀌면 이전 오류를 지운다. */
+@Composable
+private fun RoomForm(
+    battle: BattleViewModel,
+    title: String,
+    submitLabel: String,
+    onCancel: () -> Unit,
+    onSubmit: (String, String) -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = !battle.lobbyBusy, onBack = onCancel)
+    RoomFormScreen(
+        title = title,
+        submitLabel = submitLabel,
+        name = name,
+        onNameChange = { name = it; battle.lobbyError = null },
+        password = password,
+        onPasswordChange = { password = it; battle.lobbyError = null },
+        busy = battle.lobbyBusy,
+        error = battle.lobbyError?.message,
+        onSubmit = { onSubmit(name, password) },
+        onCancel = onCancel,
+    )
+}
 
 /** 대결용 운동 화면. 운동 ViewModel을 직접 만들어 대결 ViewModel에 상태를 넘기고 시작·중단 명령을 적용한다. */
 @Composable

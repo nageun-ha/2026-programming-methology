@@ -29,13 +29,17 @@ import androidx.compose.ui.unit.dp
 import com.example.prm_project.battle.BattlePhase
 import com.example.prm_project.battle.BattleState
 import com.example.prm_project.battle.MatchOutcome
+import com.example.prm_project.battle.RoomNames
+import androidx.compose.foundation.layout.size
 import com.example.prm_project.ui.theme.Prm_projectTheme
 
-/** 대결 시작 화면. 온라인 대결은 Firebase 연결 전까지 막아 둔다. */
+/** 대결 시작 화면. AI 대결, 방 만들기, 방 들어가기를 고른다. */
 @Composable
 fun BattleLobby(
     startEnabled: Boolean,
     onAiMatch: () -> Unit,
+    onCreateRoom: () -> Unit,
+    onJoinRoom: () -> Unit,
     onHome: () -> Unit,
     showDebug: Boolean,
     useFakeExercise: Boolean,
@@ -47,8 +51,8 @@ fun BattleLobby(
     Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("대결하기", style = MaterialTheme.typography.headlineMedium)
         Button(onClick = onAiMatch, enabled = startEnabled, modifier = Modifier.fillMaxWidth()) { Text("AI 대결") }
-        OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("방 만들기 (준비 중)") }
-        OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("코드 입력 (준비 중)") }
+        OutlinedButton(onClick = onCreateRoom, enabled = startEnabled, modifier = Modifier.fillMaxWidth()) { Text("방 만들기") }
+        OutlinedButton(onClick = onJoinRoom, enabled = startEnabled, modifier = Modifier.fillMaxWidth()) { Text("방 들어가기") }
         if (showDebug) {
             Text("디버그", style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -171,46 +175,67 @@ private fun SaveStatus(saving: Boolean, saveFailed: Boolean, onRetrySave: () -> 
     }
 }
 
-/** 방장이 상대를 기다리는 화면. Firebase 연결(3단계)에서 쓴다. */
+/** 방장이 상대를 기다리는 화면. 방 이름과 비밀번호를 상대에게 알려 준다. */
 @Composable
-fun RoomWaitingScreen(code: String, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+fun RoomWaitingScreen(name: String, password: String, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("방 코드", style = MaterialTheme.typography.titleMedium)
-        Text(code, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black)
-        Text("상대가 코드를 입력하면 시작해요", style = MaterialTheme.typography.bodyMedium)
+        Text("방 이름", style = MaterialTheme.typography.titleMedium)
+        Text(name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
+        Text("비밀번호 $password", style = MaterialTheme.typography.titleLarge)
+        Text("상대가 방 이름과 비밀번호를 입력하면 시작해요", style = MaterialTheme.typography.bodyMedium)
         CircularProgressIndicator()
         TextButton(onClick = onCancel) { Text("나가기") }
     }
 }
 
-/** 방 코드를 입력하는 화면. Firebase 연결(3단계)에서 쓴다. */
+/** 방 이름과 비밀번호를 입력하는 화면. 방 만들기와 방 들어가기가 같이 쓴다. */
 @Composable
-fun CodeEntryScreen(
-    code: String,
-    onCodeChange: (String) -> Unit,
-    onJoin: () -> Unit,
+fun RoomFormScreen(
+    title: String,
+    submitLabel: String,
+    name: String,
+    onNameChange: (String) -> Unit,
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    busy: Boolean,
+    error: String?,
+    onSubmit: () -> Unit,
     onCancel: () -> Unit,
-    error: String? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("방 코드 입력", style = MaterialTheme.typography.headlineSmall)
+        Text(title, style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(
-            value = code,
-            onValueChange = { value -> onCodeChange(value.filter(Char::isDigit).take(6)) },
-            label = { Text("6자리 숫자") },
+            value = name,
+            onValueChange = { onNameChange(it.take(RoomNames.NAME_MAX)) },
+            label = { Text("방 이름 (한글·영문·숫자 2~12자)") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = password,
+            onValueChange = { value -> onPasswordChange(value.filter { it in '0'..'9' }.take(RoomNames.PASSWORD_LENGTH)) },
+            label = { Text("비밀번호 (숫자 4자리)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             singleLine = true,
+            enabled = !busy,
             isError = error != null,
             supportingText = error?.let { { Text(it) } },
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(onClick = onJoin, enabled = code.length == 6, modifier = Modifier.fillMaxWidth()) { Text("입장") }
-        TextButton(onClick = onCancel) { Text("취소") }
+        Button(
+            onClick = onSubmit,
+            enabled = !busy && RoomNames.isValidName(name) && RoomNames.isValidPassword(password),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(submitLabel)
+        }
+        TextButton(onClick = onCancel, enabled = !busy) { Text("취소") }
     }
 }
 
@@ -243,8 +268,10 @@ private fun BattleHudPreview() = Prm_projectTheme { BattleHud(PreviewState.copy(
 
 @Preview(widthDp = 360, heightDp = 640)
 @Composable
-private fun RoomWaitingPreview() = Prm_projectTheme { RoomWaitingScreen("483920", {}) }
+private fun RoomWaitingPreview() = Prm_projectTheme { RoomWaitingScreen("우리반", "4839", {}) }
 
 @Preview(widthDp = 360, heightDp = 640)
 @Composable
-private fun CodeEntryPreview() = Prm_projectTheme { CodeEntryScreen("4839", {}, {}, {}, error = "없는 방이에요") }
+private fun RoomFormPreview() = Prm_projectTheme {
+    RoomFormScreen("방 들어가기", "입장", "우리반", {}, "4839", {}, busy = false, error = "비밀번호가 틀렸어요.", {}, {})
+}
