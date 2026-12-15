@@ -325,10 +325,10 @@ private fun rememberElapsedMs(state: ExerciseState): State<Long> {
     }
 }
 
-/** 거울 화면 기준(사용자 실제 왼쪽 = 화면 왼쪽 -x) 표준 비율 막대 사람을 그린다. */
-private fun DrawScope.drawPoseStick(bones: Map<Bone, Float>, topLeft: Offset, size: Size, color: Color) {
+/** 거울 화면 기준(사용자 실제 왼쪽 = 화면 왼쪽 -x) 표준 비율 막대 사람을 그린다. [thickness]는 선 굵기(키의 1/11 단위)다. */
+internal fun DrawScope.drawPoseStick(bones: Map<Bone, Float>, topLeft: Offset, size: Size, color: Color, thickness: Float = 0.55f) {
     val u = size.height / 11f
-    val w = 0.55f * u
+    val w = thickness * u
     fun step(from: Offset, bone: Bone, len: Float, draw: Boolean = true): Offset {
         val fallback = if (bone == Bone.TORSO || bone == Bone.NECK) -90f else 90f
         val rad = Math.toRadians((bones[bone] ?: fallback).toDouble())

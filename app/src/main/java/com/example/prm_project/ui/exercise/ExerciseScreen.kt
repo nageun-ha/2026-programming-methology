@@ -25,10 +25,13 @@ import com.example.prm_project.judge.FakeExerciseSession
 import com.example.prm_project.judge.FramingHint
 import com.example.prm_project.judge.TARGET_POSES
 import com.example.prm_project.model.*
+import com.example.prm_project.pose.FakePoseSource
 import com.example.prm_project.ui.theme.LocalGradeColors
 import com.example.prm_project.ui.theme.Prm_projectTheme
 import java.util.UUID
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * 운동 화면. 위 45% 카메라 슬롯(#19), 아래 55% 채보 영역(#30)으로 나눈다 (#90).
@@ -40,6 +43,8 @@ import kotlinx.coroutines.delay
  * - [onStopPlaying]: 운동 중 종료 버튼. null이면 바로 운동을 끝낸다.
  * - [hud]: 채보 영역 아래쪽에 겹쳐 그린다.
  * - [showCombo]: false면 [ExerciseState.combo] 표시를 숨긴다.
+ *
+ * [poseFrames]가 있으면 채보를 위로 올리고 모범 자세 위에 내 자세를 겹쳐 보여 준다([PoseComparePanel]).
  */
 @Composable
 fun ExerciseScreen(
@@ -58,6 +63,7 @@ fun ExerciseScreen(
     onStopPlaying: (() -> Unit)? = null,
     hud: @Composable (Modifier) -> Unit = {},
     showCombo: Boolean = true,
+    poseFrames: Flow<PoseFrame>? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val latestOnFinished by rememberUpdatedState(onFinished)
@@ -94,6 +100,7 @@ fun ExerciseScreen(
         readyWaitingMessage = readyWaitingMessage,
         hud = hud,
         showCombo = showCombo,
+        poseFrames = poseFrames,
     )
 }
 
@@ -117,6 +124,7 @@ fun ExerciseLayout(
     readyWaitingMessage: String? = null,
     hud: @Composable (Modifier) -> Unit = {},
     showCombo: Boolean = true,
+    poseFrames: Flow<PoseFrame>? = null,
 ) {
     val poseMap = remember { TARGET_POSES.associateBy { it.id } }
     val isRest = state.phase == ExercisePhase.REST
@@ -128,15 +136,29 @@ fun ExerciseLayout(
             TopBar(progress, isRest, onStop, Modifier.align(Alignment.TopCenter))
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-        Box(Modifier.fillMaxWidth().weight(0.55f)) {
-            ChartLane(
-                chart = chart,
-                state = state,
-                modifier = Modifier.fillMaxSize(),
-                poseBones = { id -> poseMap[id]?.boneDirections },
-            )
-            BeatGradeHeader(chart, state, Modifier.align(Alignment.TopCenter), showCombo)
-            hud(Modifier.align(Alignment.BottomCenter))
+        Column(Modifier.fillMaxWidth().weight(0.55f)) {
+            // 자세 비교가 있으면 채보는 위 30%로 올리고, 아래 70%에 모범 자세와 내 자세를 겹쳐 그린다.
+            Box(Modifier.fillMaxWidth().weight(if (poseFrames == null) 1f else 0.3f)) {
+                ChartLane(
+                    chart = chart,
+                    state = state,
+                    modifier = Modifier.fillMaxSize(),
+                    poseBones = { id -> poseMap[id]?.boneDirections },
+                )
+                if (poseFrames == null) {
+                    BeatGradeHeader(chart, state, Modifier.align(Alignment.TopCenter), showCombo)
+                    hud(Modifier.align(Alignment.BottomCenter))
+                }
+            }
+            if (poseFrames != null) Column(Modifier.fillMaxWidth().weight(0.7f).background(MaterialTheme.colorScheme.surface)) {
+                val (poseId, now) = comparePose(chart, state) ?: (null to false)
+                val bones = poseId?.let { poseMap[it]?.boneDirections ?: defaultBones(it) }
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    PoseComparePanel(poseFrames, bones, now, Modifier.fillMaxSize())
+                    BeatGradeHeader(chart, state, Modifier.align(Alignment.TopCenter), showCombo)
+                }
+                hud(Modifier)
+            }
         }
     }
 }
@@ -263,7 +285,8 @@ private val PreviewState = ExerciseState.INITIAL.copy(
 @Preview(name = "Light", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseLightPreview() = Prm_projectTheme(darkTheme = false) {
-    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {})
+    val frames = flowOf(FakePoseSource().frameAt(2500))
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {}, poseFrames = frames)
 }
 
 @Preview(name = "Dark", widthDp = 360, heightDp = 780)

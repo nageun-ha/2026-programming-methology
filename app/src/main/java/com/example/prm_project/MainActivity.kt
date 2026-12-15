@@ -86,8 +86,8 @@ private fun CameraExercise(
     onFinished: (ExerciseRecord) -> Unit,
     onCancelReady: () -> Unit,
     exitConfirmationVisible: Boolean,
-) = CameraJudging({ it }) { factory, framing, _, camera ->
-    ExerciseScreen(factory, onFinished, onCancelReady, exitConfirmationVisible, framingHint = framing, cameraContent = camera)
+) = CameraJudging({ it }) { factory, framing, frames, camera ->
+    ExerciseScreen(factory, onFinished, onCancelReady, exitConfirmationVisible, framingHint = framing, cameraContent = camera, poseFrames = frames)
 }
 
 /**
