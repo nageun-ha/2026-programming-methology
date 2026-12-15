@@ -95,7 +95,7 @@ internal fun DrawScope.drawSkeleton(points: Map<Joint, Offset>, color: Color, st
 private val USER_COLOR = Color(0xFF00E676)
 private val GUIDE_COLOR = Color.White.copy(alpha = 0.6f)
 
-private val BONES = listOf(
+internal val BONES = listOf(
     Joint.LEFT_SHOULDER to Joint.RIGHT_SHOULDER,
     Joint.LEFT_SHOULDER to Joint.LEFT_ELBOW, Joint.LEFT_ELBOW to Joint.LEFT_WRIST,
     Joint.RIGHT_SHOULDER to Joint.RIGHT_ELBOW, Joint.RIGHT_ELBOW to Joint.RIGHT_WRIST,

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.example.prm_project.clip.LatestClip
 import com.example.prm_project.data.RecordRepository
 import com.example.prm_project.model.ExerciseRecord
 import com.example.prm_project.model.Grade
@@ -38,6 +39,7 @@ class WorkoutNavigationState(private val savedState: SavedStateHandle = SavedSta
         if (saveFailed && pending?.first != workoutId) return
         activeWorkout = Workout(workoutId, ExerciseResultRecorder(repository))
         result = null
+        LatestClip.reset() // 이번 운동 클립만 결과 화면에 보인다
         val failed = savedState.get<LongArray>("failedRecord:$workoutId")
         if (failed != null) {
             pending = workoutId to ExerciseRecord(

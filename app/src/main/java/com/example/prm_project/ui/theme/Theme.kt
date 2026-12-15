@@ -26,7 +26,7 @@ data class GradeColors(val perfect: Color, val great: Color, val bad: Color, val
 }
 
 private val LightGradeColors = GradeColors(LightPerfect, LightGreat, GradeBad, WarningRed)
-private val DarkGradeColors = GradeColors(DarkPerfect, DarkGreat, GradeBad, WarningRed)
+internal val DarkGradeColors = GradeColors(DarkPerfect, DarkGreat, GradeBad, WarningRed)
 val LocalGradeColors = staticCompositionLocalOf { LightGradeColors }
 
 // surfaceVariant·secondaryContainer는 휴식(REST)·보조 표면, outline·outlineVariant는 카드·구분선 1dp 보더로 쓴다.

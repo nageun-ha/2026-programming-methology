@@ -30,6 +30,7 @@ import com.example.prm_project.ui.battle.BATTLE_ROUTE
 import com.example.prm_project.ui.battle.BattleCameraContent
 import com.example.prm_project.ui.battle.BattleViewModel
 import com.example.prm_project.ui.battle.battleRoutes
+import com.example.prm_project.ui.result.ClipActions
 import com.example.prm_project.ui.result.ExerciseResultScreen
 import java.util.UUID
 
@@ -143,6 +144,7 @@ fun WorkoutNavigation(
                     Row {
                         TextButton(onClick = { nav.navigate("record") }) { Text("운동 기록") }
                         TextButton(onClick = home) { Text("홈") }
+                        ClipActions()
                     }
                 }
             }

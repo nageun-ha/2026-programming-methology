@@ -3,6 +3,7 @@ package com.example.prm_project.ui.battle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -17,7 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.prm_project.clip.ClipOpponent
+import com.example.prm_project.ui.result.ClipActions
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
@@ -239,7 +243,9 @@ fun NavGraphBuilder.battleRoutes(
         val state by match.driver.state.collectAsStateWithLifecycle()
         val finish = { battle.endMatch(); home() }
         BackHandler(onBack = finish)
-        BattleResult(
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BattleResult(
+            modifier = Modifier.weight(1f),
             state = state,
             opponentName = if (match.isAi) "AI" else "상대",
             saving = workouts.saving,
@@ -259,6 +265,8 @@ fun NavGraphBuilder.battleRoutes(
             onHome = finish,
             showDebug = BuildConfig.DEBUG,
         )
+        ClipActions()
+        }
     }
 }
 
@@ -323,6 +331,9 @@ private fun BattleExercise(
     LaunchedEffect(frames) { battle.attachPoseFrames(frames) }
     LaunchedEffect(exercise, battle.exerciseStartRequested) { if (battle.exerciseStartRequested) exercise.start() }
     LaunchedEffect(exercise, battle.stopRequest) { if (battle.stopRequest != null) exercise.finish() }
+    // 클립에도 상대 자세 창을 함께 녹화한다. 화면을 나가면 혼자 운동하기 클립에 남지 않게 비운다.
+    LaunchedEffect(opponentPoses, opponentName) { opponentPoses.collect { ClipOpponent.update(opponentName, it) } }
+    DisposableEffect(Unit) { onDispose { ClipOpponent.clear() } }
     Box(Modifier.fillMaxSize()) {
         ExerciseScreen(
             factory = factory,
