@@ -91,6 +91,73 @@ class ChartGeneratorTest {
         assertEquals(3, beatsPerRep(holdMs = 1000, moveMs = 500))
     }
 
+
+    @Test
+    fun `T9 멈추지 않고 꺾는 자세도 핵심 자세로 잡는다`() {
+        // 스쿼트 4회: 1초 서 있다가 0.6초 내려가 바로 0.6초 올라온다. 골반은 무릎보다 0.2초 늦게 꺾여(실제 영상처럼)
+        // 바닥에서는 어느 프레임도 모든 관절이 함께 멈추지 않는다.
+        fun shape(p: Long): Float = when {
+            p < 1000 -> 175f
+            p < 1600 -> 175f - (p - 1000) / 600f * 90f
+            p < 2200 -> 85f + (p - 1600) / 600f * 90f
+            else -> 175f
+        }
+        val samples = (0L until 4 * 3000L step 100).map { t ->
+            val knee = shape(Math.floorMod(t, 3000L))
+            val hip = shape(Math.floorMod(t - 200, 3000L))
+            AngleSample(t, mapOf(Joint.LEFT_KNEE to knee, Joint.RIGHT_KNEE to knee, Joint.LEFT_HIP to hip, Joint.RIGHT_HIP to hip))
+        }
+        val g = generateChart(samples, "s")
+
+        assertEquals(2, g.poses.size)
+        val poses = g.chart.items.filterIsInstance<ChartItem.Pose>()
+        assertEquals(8, poses.size)
+        assertEquals(poses.take(2).map { it.poseId }, poses.takeLast(2).map { it.poseId })
+    }
+
+    @Test
+    fun `T10 기존 자세의 관절을 다 잴 수 없으면 기존 자세로 맞추지 않는다`() {
+        // 두 자세는 골반만 다르다(175 ↔ 145). jumping_jack(어깨 150·골반 155)은 골반을 보지만 어깨를 잴 수 없으므로
+        // 골반만으로(오차 10° → GREAT) 맞았다고 보지 않는다.
+        val stand = mapOf(Joint.LEFT_HIP to 175f, Joint.RIGHT_HIP to 175f)
+        val lean = mapOf(Joint.LEFT_HIP to 145f, Joint.RIGHT_HIP to 145f)
+        val g = generateChart(track(List(4) { listOf(Seg(stand, 1000), Seg(lean, 1000)) }.flatten()), "s")
+
+        assertTrue(g.poses.none { it.id == "jumping_jack" })
+    }
+
+    @Test
+    fun `T11 기존 자세가 이 자세를 가르는 관절을 다 보지 않으면 매칭하지 않는다`() {
+        // 양쪽 무릎·골반을 굽히는 스쿼트 바닥은 왼다리만 보는 high_knee(왼골반 90, 왼무릎 90)와 왼쪽 각도가 같아도 다른 동작이다.
+        val stand = mapOf(Joint.LEFT_SHOULDER to 30f, Joint.LEFT_HIP to 170f, Joint.RIGHT_HIP to 170f, Joint.LEFT_KNEE to 175f, Joint.RIGHT_KNEE to 175f)
+        // 어깨도 함께 움직여(30→65°) 관절을 다 잴 수 있어도, 오른다리를 보지 않는 high_knee는 쓰지 않는다.
+        val squat = mapOf(Joint.LEFT_SHOULDER to 65f, Joint.LEFT_HIP to 90f, Joint.RIGHT_HIP to 90f, Joint.LEFT_KNEE to 90f, Joint.RIGHT_KNEE to 90f)
+        val g = generateChart(track(List(4) { listOf(Seg(stand, 1000), Seg(squat, 1000)) }.flatten()), "s")
+
+        assertTrue(g.poses.none { it.id == "high_knee" })
+    }
+
+    @Test
+    fun `T12 회차마다 진폭이 조금 달라도 같은 자세로 묶는다`() {
+        // 점핑잭: 첫 회만 팔을 150°까지, 나머지는 128°. 평균 차 기준으로 한 자세다(판정도 평균 오차로 본다).
+        fun arms(deg: Float) = mapOf(Joint.LEFT_SHOULDER to deg, Joint.RIGHT_SHOULDER to deg, Joint.LEFT_ELBOW to 120f, Joint.RIGHT_ELBOW to 120f)
+        val down = arms(20f) + mapOf(Joint.LEFT_ELBOW to 170f, Joint.RIGHT_ELBOW to 170f)
+        val g = generateChart(track(listOf(Seg(down, 1000), Seg(arms(150f), 1000)) + List(3) { listOf(Seg(down, 1000), Seg(arms(128f), 1000)) }.flatten()), "j")
+
+        assertEquals(2, g.poses.size)
+        assertEquals(8, g.chart.items.count { it is ChartItem.Pose })
+    }
+
+    @Test
+    fun `T13 안 움직이는 관절이 많아도 움직이는 관절 차이로 두 자세를 가른다`() {
+        // 팔꿈치만 60° 움직이고(110 ↔ 170) 나머지 6개 관절은 그대로다. 8개 평균이면 차이가 15°로 묻힌다.
+        val bent = base + mapOf(Joint.LEFT_ELBOW to 110f, Joint.RIGHT_ELBOW to 110f)
+        val straight = base + mapOf(Joint.LEFT_ELBOW to 170f, Joint.RIGHT_ELBOW to 170f)
+        val g = generateChart(track(List(4) { listOf(Seg(bent, 1000), Seg(straight, 1000)) }.flatten()), "p")
+
+        assertEquals(2, g.poses.size)
+    }
+
     /** 측면 팔굽혀펴기(오른쪽이 카메라 쪽): 머리가 오른쪽, 왼팔·왼다리는 곧게. 100x100이라 정규화 좌표 = 픽셀 비율. */
     private val side = mapOf(
         Joint.NOSE to (0.9f to 0.3f),
