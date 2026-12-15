@@ -19,9 +19,9 @@ internal fun framingMessage(hint: FramingHint): String = when (hint) {
     FramingHint.OK -> "자세를 유지해 주세요"
     FramingHint.MOVE_LEFT -> "왼쪽으로 조금 이동해 주세요"
     FramingHint.MOVE_RIGHT -> "오른쪽으로 조금 이동해 주세요"
-    FramingHint.STEP_BACK -> "전신이 나오도록 뒤로 가 주세요"
+    FramingHint.STEP_BACK -> "무릎까지 나오도록 뒤로 가 주세요"
     FramingHint.COME_CLOSER -> "카메라에 조금 더 가까이 와 주세요"
-    FramingHint.NOT_VISIBLE -> "카메라 앞에 전신이 보이게 서 주세요"
+    FramingHint.NOT_VISIBLE -> "카메라 앞에 무릎까지 보이게 서 주세요"
     FramingHint.LOW_LIGHT -> "주변이 어둡거나 가려져 있어요"
 }
 
