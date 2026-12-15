@@ -35,9 +35,10 @@ internal fun advanceReadyMs(remainingMs: Long, deltaMs: Long, hint: FramingHint)
 internal fun readyDisplaySeconds(remainingMs: Long): Int =
     if (remainingMs <= 0L) 0 else ((remainingMs + 999L) / 1_000L).toInt()
 
+/** [message]가 있으면 카운트다운 숫자와 자세 안내 대신 그 문구만 보여 준다. */
 @Composable
-internal fun ReadyOverlay(remainingMs: Long, hint: FramingHint, modifier: Modifier = Modifier) {
-    val seconds = readyDisplaySeconds(remainingMs)
+internal fun ReadyOverlay(remainingMs: Long, hint: FramingHint, modifier: Modifier = Modifier, message: String? = null) {
+    val seconds = if (message != null) 0 else readyDisplaySeconds(remainingMs)
     val countColor = if (hint == FramingHint.OK) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.5f)
     Box(
         modifier = modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)),
@@ -55,7 +56,7 @@ internal fun ReadyOverlay(remainingMs: Long, hint: FramingHint, modifier: Modifi
                 Text("$seconds", color = countColor, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black)
             }
             Text(
-                text = framingMessage(hint),
+                text = message ?: framingMessage(hint),
                 color = Color.White,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,

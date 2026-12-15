@@ -28,12 +28,14 @@ import kotlinx.coroutines.launch
  * @param scope 박자 코루틴을 띄울 곳
  * @param clock [ExerciseState.startedAtMs]에 쓰는 시계(elapsedRealtime 기준)
  * @param today [ExerciseRecord.date]에 쓰는 날짜
+ * @param gradeCycle 자세 박자마다 차례로 돌려 쓸 등급. 디버그 대결에서 가짜끼리 비기지 않게 바꾼다.
  */
 class FakeExerciseSession(
     private val scope: CoroutineScope,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val today: () -> LocalDate = LocalDate::now,
     private val chart: Chart = DEFAULT_CHART,
+    private val gradeCycle: List<Grade> = GRADE_CYCLE,
 ) : ExerciseSession {
 
     private val _state = MutableStateFlow(ExerciseState.INITIAL)
@@ -86,7 +88,7 @@ class FakeExerciseSession(
 
     private fun nextResult(poseId: String, beat: Int, beatTimeMs: Long): JudgeResult {
         val grade = synchronized(gradeCounts) {
-            GRADE_CYCLE[gradeCounts.sum() % GRADE_CYCLE.size].also { gradeCounts[it.ordinal]++ }
+            gradeCycle[gradeCounts.sum() % gradeCycle.size].also { gradeCounts[it.ordinal]++ }
         }
         return JudgeResult(poseId, grade, recognitionFailed = false, beatIndex = beat, elapsedMs = beatTimeMs)
     }
@@ -103,6 +105,7 @@ class FakeExerciseSession(
             ),
         )
 
-        private val GRADE_CYCLE = listOf(Grade.PERFECT, Grade.GREAT, Grade.BAD, Grade.MISS)
+        /** 기본 등급 순서. */
+        val GRADE_CYCLE = listOf(Grade.PERFECT, Grade.GREAT, Grade.BAD, Grade.MISS)
     }
 }

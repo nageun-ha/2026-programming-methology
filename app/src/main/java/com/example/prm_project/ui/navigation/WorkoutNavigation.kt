@@ -26,19 +26,25 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.prm_project.data.RecordRepository
 import com.example.prm_project.model.ExerciseRecord
+import com.example.prm_project.ui.battle.BATTLE_ROUTE
+import com.example.prm_project.ui.battle.BattleCameraContent
+import com.example.prm_project.ui.battle.BattleViewModel
+import com.example.prm_project.ui.battle.battleRoutes
 import com.example.prm_project.ui.result.ExerciseResultScreen
 import java.util.UUID
 
 private const val EXERCISE_ROUTE = "exercise/{workoutId}"
 
-/** 홈, 운동, 결과, 기록 화면을 연결한다. 운동과 기록 화면은 호출자가 제공한다. */
+/** 홈, 운동, 결과, 기록, 대결 화면을 연결한다. 운동, 기록, 대결 카메라 화면은 호출자가 제공한다. */
 @Composable
 fun WorkoutNavigation(
     repository: RecordRepository,
     exercise: @Composable ((ExerciseRecord) -> Unit, () -> Unit, Boolean) -> Unit,
     records: @Composable () -> Unit,
+    battleCamera: BattleCameraContent,
     modifier: Modifier = Modifier,
     state: WorkoutNavigationState = viewModel(),
+    battle: BattleViewModel = viewModel(),
 ) {
     val nav = rememberNavController()
     var activeWorkoutId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -61,6 +67,15 @@ fun WorkoutNavigation(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !state.saving && !state.saveFailed,
                 ) { Text("운동 시작") }
+                Button(
+                    onClick = {
+                        if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
+                            nav.navigate(BATTLE_ROUTE) { launchSingleTop = true }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.saving && !state.saveFailed,
+                ) { Text("대결하기") }
                 TextButton(
                     onClick = { nav.navigate("record") { launchSingleTop = true } },
                     enabled = !state.saving,
@@ -132,6 +147,7 @@ fun WorkoutNavigation(
                 }
             }
         }
+        battleRoutes(nav, battle, state, repository, battleCamera, home)
         composable("record") {
             Column {
                 Column(Modifier.weight(1f)) { records() }
