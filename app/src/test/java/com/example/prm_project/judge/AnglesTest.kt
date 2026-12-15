@@ -71,6 +71,36 @@ class AnglesTest {
         assertEquals(90f, angles(withoutWrist).getValue(Joint.LEFT_SHOULDER), DELTA)
     }
 
+    /** 몸통(어깨~골반) 200px. 위팔은 [upperArmPx] 길이로 오른쪽, 아래팔은 위로 100px, 무릎은 골반 아래 150px. */
+    private fun foreshortened(upperArmPx: Float, withHip: Boolean = true): PoseFrame {
+        val landmarks = mapOf(
+            Joint.LEFT_SHOULDER to pixel(240f, 200f),
+            Joint.LEFT_ELBOW to pixel(240f + upperArmPx, 200f),
+            Joint.LEFT_WRIST to pixel(240f + upperArmPx, 100f),
+            Joint.LEFT_HIP to pixel(240f, 400f),
+            Joint.LEFT_KNEE to pixel(240f, 550f),
+        )
+        return PoseFrame(if (withHip) landmarks else landmarks - Joint.LEFT_HIP, WIDTH, HEIGHT, 0L, DetectionState.DETECTED)
+    }
+
+    @Test
+    fun `카메라 쪽을 향해 짧아진 뼈가 들어간 각도는 재지 않는다`() {
+        // 위팔 10px = 몸통의 5%: 위팔을 쓰는 어깨·팔꿈치 각도만 빠지고 골반 각도는 남는다.
+        assertEquals(setOf(Joint.LEFT_HIP), angles(foreshortened(10f)).keys)
+    }
+
+    @Test
+    fun `뼈가 몸통의 MIN_BONE_TO_TORSO 이상이면 잰다`() {
+        val result = angles(foreshortened(200f * MIN_BONE_TO_TORSO + 1f)) // 경계 바로 위(정규화 좌표 반올림 오차를 피해 1px 더함)
+
+        assertEquals(setOf(Joint.LEFT_SHOULDER, Joint.LEFT_ELBOW, Joint.LEFT_HIP), result.keys)
+    }
+
+    @Test
+    fun `몸통을 잴 수 없으면 짧은 뼈도 거르지 않는다`() {
+        assertTrue(Joint.LEFT_ELBOW in angles(foreshortened(10f, withHip = false)))
+    }
+
     private companion object {
         const val WIDTH = 480
         const val HEIGHT = 640
