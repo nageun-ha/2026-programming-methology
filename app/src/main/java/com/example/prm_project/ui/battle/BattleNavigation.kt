@@ -339,6 +339,7 @@ private fun BattleExercise(
             onStopPlaying = onExitRequest,
             hud = { BattleHud(state, opponentName, it) },
             showCombo = false,
+            poseFrames = frames,
         )
         OpponentPoseWindow(opponentPose, opponentName, Modifier.fillMaxSize())
     }
