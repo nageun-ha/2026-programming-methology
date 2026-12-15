@@ -313,6 +313,28 @@ class BattleMachineTest {
         assertEquals(1, h.log.filterIsInstance<BattleCommand.SendProgress>().count { it.progress.beatIndex == 5 })
     }
 
+    @Test
+    fun `백그라운드에 5초 넘게 있어 상대가 기권을 쓰면 돌아온 쪽은 지고 기록을 저장하지 않는다`() {
+        val h = Harness(host = false)
+        h.startMatch()
+        h.exercise(3, Grade.PERFECT)
+        h.ackAll()
+        h.feed(h.machine.onBackground(true))
+        for (beat in 1..6) {
+            h.other = h.other.copy(beatIndex = beat)
+            h.publish()
+            h.advance(1_000L)
+        }
+        // 상대 기기가 내 박자 번호가 멈춘 것을 보고 자기 finished와 status=finished를 함께 썼다.
+        h.other = h.other.copy(finished = true, score = 9)
+        h.status = RoomStatus.FINISHED
+        h.publish()
+        h.feed(h.machine.onBackground(false))
+        assertEquals(MatchOutcome.LOSE, h.machine.state.outcome)
+        assertEquals(1, h.count(StopExercise(saveRecord = false)))
+        assertEquals(0, h.log.count { it is ClaimOpponentDropped })
+    }
+
     private companion object {
         const val HOST = "host"
         const val GUEST = "guest"

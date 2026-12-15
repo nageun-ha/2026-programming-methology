@@ -44,6 +44,7 @@ class FirebaseMatchConnection(
     override val serverConnected: StateFlow<Boolean> = _serverConnected.asStateFlow()
 
     private var presenceOn = false
+    private var removeRoomOnDisconnect = isHost && initial.status == RoomStatus.WAITING
     private var roomOn = false
 
     private val roomListener = object : ValueEventListener {
@@ -60,6 +61,8 @@ class FirebaseMatchConnection(
         override fun onDataChange(snapshot: DataSnapshot) {
             val connected = snapshot.getValue(Boolean::class.java) == true
             if (connected && presenceOn) {
+                // 대기 중인 방장이 강제 종료되면 서버가 방을 지운다. 시작 직전에 취소한다.
+                if (removeRoomOnDisconnect) roomRef.onDisconnect().removeValue()
                 connectedRef.onDisconnect().setValue(false).addOnSuccessListener {
                     if (presenceOn) connectedRef.setValue(true)
                 }
@@ -84,7 +87,15 @@ class FirebaseMatchConnection(
 
     override suspend fun sendReady() = roomRef.child(PLAYERS).child(myUid).child("ready").setValue(true).succeeded()
 
-    override suspend fun startPlaying() = roomRef.child(STATUS).setValue(PLAYING).succeeded()
+    /**
+     * 방 삭제 예약을 취소하고 시작한다. 취소는 하위 경로의 예약까지 지우므로 connected=false 예약을 다시 등록한다.
+     */
+    override suspend fun startPlaying(): Boolean {
+        removeRoomOnDisconnect = false
+        if (!roomRef.onDisconnect().cancel().succeeded()) return false
+        if (!connectedRef.onDisconnect().setValue(false).succeeded()) return false
+        return roomRef.child(STATUS).setValue(PLAYING).succeeded()
+    }
 
     override suspend fun sendProgress(progress: Progress) =
         roomRef.child(PLAYERS).child(myUid).updateChildren(progress.toMap()).succeeded()
