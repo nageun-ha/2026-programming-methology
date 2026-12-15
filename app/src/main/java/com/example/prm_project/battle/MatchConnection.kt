@@ -1,11 +1,12 @@
 package com.example.prm_project.battle
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** 방 진행 상태. waiting → playing → finished 순서로만 바뀐다. */
 enum class RoomStatus { WAITING, PLAYING, FINISHED }
 
-/** 한 참가자가 덮어써서 보내는 값. 영상과 관절 좌표는 보내지 않는다. */
+/** 한 참가자가 덮어써서 보내는 값. 영상은 보내지 않고, 관절 좌표는 [SharedPose]로 따로 보낸다. */
 data class PlayerSnapshot(
     val ready: Boolean = false,
     val connected: Boolean = false,
@@ -70,7 +71,18 @@ interface MatchConnection {
 
     /** 리스너를 모두 해제한다. */
     fun close()
+
+    /** 상대 자세. 연결 구현이 자세를 주고받지 않으면 계속 [OpponentPose.Waiting]이다. */
+    val opponentPose: StateFlow<OpponentPose> get() = NO_POSE
+
+    /**
+     * 내 자세를 덮어쓴다. null이면 자세 공유를 껐다고 알린다. 결과를 기다리지 않는다.
+     * 보낸 자세는 [close]와 연결이 끊길 때 지운다.
+     */
+    fun sendPose(pose: SharedPose?) = Unit
 }
+
+private val NO_POSE: StateFlow<OpponentPose> = MutableStateFlow(OpponentPose.Waiting)
 
 /** [BattleCommand.Write]를 연결에 맞는 쓰기로 바꿔 실행한다. */
 suspend fun MatchConnection.execute(command: BattleCommand.Write): Boolean = when (command) {

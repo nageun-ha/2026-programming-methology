@@ -1,11 +1,14 @@
 package com.example.prm_project.online
 
 import com.example.prm_project.battle.MatchConnection
+import com.example.prm_project.battle.OpponentPose
 import com.example.prm_project.battle.PlayerSnapshot
 import com.example.prm_project.battle.Progress
 import com.example.prm_project.battle.RoomSnapshot
 import com.example.prm_project.battle.RoomStatus
+import com.example.prm_project.battle.SharedPose
 import com.google.android.gms.tasks.Task
+import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
@@ -47,6 +50,28 @@ class FirebaseMatchConnection(
     private var removeRoomOnDisconnect = isHost && initial.status == RoomStatus.WAITING
     private var roomOn = false
 
+    // 자세는 초당 여러 번 바뀌므로 방과 다른 경로에 둔다. 방 리스너가 자세마다 다시 불리지 않게 하려는 것이다.
+    private val posesRef = db.getReference(POSES).child(key)
+    private val myPoseRef = posesRef.child(myUid)
+    private val _opponentPose = MutableStateFlow<OpponentPose>(OpponentPose.Waiting)
+    override val opponentPose: StateFlow<OpponentPose> = _opponentPose.asStateFlow()
+    private var poseSequence = 0
+    private var poseTick = 0
+    private var posesOn = false
+
+    private val posesListener = object : ChildEventListener {
+        override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) = onOpponentPose(snapshot)
+        override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) = onOpponentPose(snapshot)
+
+        // 상대가 끝내고 자세를 지워도 마지막 자세를 남긴다. 화면이 오래된 자세를 흐리게 그린다.
+        override fun onChildRemoved(snapshot: DataSnapshot) = Unit
+        override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) = Unit
+
+        override fun onCancelled(error: DatabaseError) {
+            logger.log(Level.WARNING, "Pose listener cancelled: ${error.message}")
+        }
+    }
+
     private val roomListener = object : ValueEventListener {
         override fun onDataChange(snapshot: DataSnapshot) {
             _room.value = parseRoom(snapshot)
@@ -63,6 +88,7 @@ class FirebaseMatchConnection(
             if (connected && presenceOn) {
                 // 대기 중인 방장이 강제 종료되면 서버가 방을 지운다. 시작 직전에 취소한다.
                 if (removeRoomOnDisconnect) roomRef.onDisconnect().removeValue()
+                myPoseRef.onDisconnect().removeValue()
                 connectedRef.onDisconnect().setValue(false).addOnSuccessListener {
                     if (presenceOn) connectedRef.setValue(true)
                 }
@@ -83,6 +109,26 @@ class FirebaseMatchConnection(
             presenceOn = true
             infoRef.addValueEventListener(presenceListener)
         }
+        if (!posesOn) {
+            posesOn = true
+            posesRef.addChildEventListener(posesListener)
+        }
+    }
+
+    override fun sendPose(pose: SharedPose?) {
+        poseTick = (poseTick + 1) % 100
+        myPoseRef.setValue(pose?.encode(poseTick) ?: SharedPose.NOT_SHARED)
+    }
+
+    private fun onOpponentPose(snapshot: DataSnapshot) {
+        if (snapshot.key == myUid) return
+        val text = snapshot.getValue(String::class.java) ?: return
+        if (text == SharedPose.NOT_SHARED) {
+            _opponentPose.value = OpponentPose.NotShared
+            return
+        }
+        val pose = SharedPose.decode(text) ?: return
+        _opponentPose.value = OpponentPose.Shown(pose, ++poseSequence)
     }
 
     override suspend fun sendReady() = roomRef.child(PLAYERS).child(myUid).child("ready").setValue(true).succeeded()
@@ -127,6 +173,11 @@ class FirebaseMatchConnection(
 
     override fun close() {
         stopPresence()
+        if (posesOn) {
+            posesOn = false
+            posesRef.removeEventListener(posesListener)
+            myPoseRef.removeValue()
+        }
         if (roomOn) {
             roomOn = false
             roomRef.removeEventListener(roomListener)
@@ -144,6 +195,7 @@ class FirebaseMatchConnection(
     companion object {
         const val ROOMS = "rooms"
         const val SECRETS = "roomSecrets"
+        const val POSES = "poses"
         const val PLAYERS = "players"
         const val STATUS = "status"
         const val CONNECTED = "connected"

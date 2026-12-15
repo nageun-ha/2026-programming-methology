@@ -1,10 +1,13 @@
 package com.example.prm_project.battle
 
 import com.example.prm_project.judge.DEMO_CHART
+import com.example.prm_project.judge.TARGET_POSES
+import com.example.prm_project.judge.buildGuidePose
 import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ChartItem
 import com.example.prm_project.model.Grade
 import com.example.prm_project.model.JudgeResult
+import com.example.prm_project.pose.FakePoseSource
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -46,6 +49,11 @@ class FakeMatchConnection(
     override val serverConnected: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
 
     private var aiJob: Job? = null
+
+    // AI 자세 창에는 박자마다 그 박자의 목표 자세를 표준 체형으로 그린다. 휴식 박자는 서 있는 자세다.
+    private val beatPoses: List<SharedPose> = aiBeatPoses(chart)
+    private val _opponentPose = MutableStateFlow<OpponentPose>(OpponentPose.Shown(standingPose(), 0))
+    override val opponentPose: StateFlow<OpponentPose> = _opponentPose.asStateFlow()
 
     override suspend fun sendReady() = updatePlayer(ME) { it.copy(ready = true) }
 
@@ -108,6 +116,7 @@ class FakeMatchConnection(
             }
             if (isPose) score.apply(JudgeResult("ai", aiGrade(beat), false, beat, beat * beatMs))
             updatePlayer(AI) { it.with(Progress(score.score, score.combo, beat)) }
+            _opponentPose.value = OpponentPose.Shown(beatPoses[beat], beat + 1)
         }
         delay(beatMs)
         updatePlayer(AI) { it.with(Progress(score.score, score.combo, poseBeats.size)).copy(finished = true) }
@@ -136,6 +145,22 @@ class FakeMatchConnection(
     companion object {
         const val ME = "me"
         const val AI = "ai"
+
+        private fun standingFrame() = FakePoseSource().frameAt(0)
+
+        private fun standingPose() = SharedPose.from(standingFrame())
+
+        /** 박자마다 AI가 보여 줄 자세. 목표 자세의 뼈 방향을 서 있는 가짜 체형에 맞춘다. */
+        private fun aiBeatPoses(chart: Chart): List<SharedPose> {
+            val standing = standingFrame()
+            val targets = TARGET_POSES.associateBy { it.id }
+            return chart.items.flatMap { item ->
+                val pose = (item as? ChartItem.Pose)?.let { targets[it.poseId] }
+                    ?.let { buildGuidePose(it.boneDirections, standing) }
+                    ?.let { SharedPose.from(it, standing.imageWidth, standing.imageHeight) }
+                List(item.beats) { pose ?: SharedPose.from(standing) }
+            }
+        }
 
         /** 박자마다 같은 결과가 나오는 무작위 등급. PERFECT 50%, GREAT 30%, BAD 15%, MISS 5%. */
         fun randomGrades(seed: Long = 7L): (Int) -> Grade = { beat ->

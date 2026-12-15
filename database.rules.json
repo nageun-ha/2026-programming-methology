@@ -34,6 +34,15 @@
         "$other": { ".validate": false }
       }
     },
+    "poses": {
+      "$room": {
+        ".read": "auth != null && (root.child('rooms').child($room).child('hostUid').val() === auth.uid || root.child('rooms').child($room).child('guestUid').val() === auth.uid)",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('rooms').child($room).child('status').val() !== 'finished' && (root.child('rooms').child($room).child('hostUid').val() === auth.uid || root.child('rooms').child($room).child('guestUid').val() === auth.uid)))",
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        }
+      }
+    },
     "roomSecrets": {
       "$room": {
         ".write": "auth != null && !newData.exists() && !newData.parent().parent().child('rooms').child($room).exists()",

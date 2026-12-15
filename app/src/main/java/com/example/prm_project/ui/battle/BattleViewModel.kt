@@ -8,18 +8,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.prm_project.battle.BattleCommand
 import com.example.prm_project.battle.BattleDriver
+import com.example.prm_project.battle.BattlePhase
 import com.example.prm_project.battle.FakeMatchConnection
 import com.example.prm_project.battle.LobbyError
 import com.example.prm_project.battle.LobbyResult
 import com.example.prm_project.battle.MatchConnection
 import com.example.prm_project.battle.MatchLobby
 import com.example.prm_project.battle.RoomSnapshot
+import com.example.prm_project.battle.SharedPose
 import com.example.prm_project.model.ExerciseState
 import com.example.prm_project.model.Grade
+import com.example.prm_project.model.PoseFrame
 import com.example.prm_project.online.FirebaseLobby
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -51,6 +55,8 @@ class BattleViewModel(
         val isAi: Boolean,
         val useFakeExercise: Boolean,
         val gradeOrder: FakeGradeOrder,
+        /** 이 대결에서 내 자세를 상대에게 보내는지. AI 대결은 보내지 않는다. */
+        val sharePose: Boolean,
     )
 
     /** 방장이 손님을 기다리는 방. */
@@ -75,6 +81,9 @@ class BattleViewModel(
     var useFakeExercise by mutableStateOf(false)
     var fakeGradeOrder by mutableStateOf(FakeGradeOrder.DEFAULT)
 
+    /** 온라인 대결에서 내 관절 위치를 상대에게 보낼지. 방 만들기·입장 화면의 스위치다. 앱을 끄기 전까지 유지된다. */
+    var sharePose by mutableStateOf(true)
+
     /** 운동 세션을 시작해야 하면 true. 한 번 true가 되면 대결이 끝날 때까지 유지된다. */
     var exerciseStartRequested by mutableStateOf(false)
         private set
@@ -94,6 +103,10 @@ class BattleViewModel(
     private var exerciseJob: Job? = null
     private var hostingJob: Job? = null
     private var lastRoom: Pair<String, String>? = null
+    private var attachedPoses: Flow<PoseFrame>? = null
+    private var poseJob: Job? = null
+    private var lastPoseAt: Long? = null
+    private var inBackground = false
 
     /** AI 상대와 새 대결을 시작하고 운동 ID를 돌려준다. */
     fun startAiMatch(): String = startMatch(aiConnection(viewModelScope), isAi = true)
@@ -145,7 +158,21 @@ class BattleViewModel(
         match?.driver?.onCountdownDone()
     }
 
+    /**
+     * 카메라 자세 프레임을 이 ViewModel의 수집기 하나로 받아 상대에게 보낸다. 같은 흐름을 다시 붙이면 무시한다.
+     *
+     * 카운트다운부터 내 운동이 끝날 때까지 [POSE_INTERVAL_MS]마다 하나만 보낸다.
+     * 자세 공유를 껐거나, 백그라운드이거나, 서버와 끊겨 있으면 보내지 않는다. 끊긴 동안의 쓰기가 쌓였다가 한꺼번에 가지 않게 하려는 것이다.
+     */
+    fun attachPoseFrames(frames: Flow<PoseFrame>) {
+        if (attachedPoses === frames) return
+        attachedPoses = frames
+        poseJob?.cancel()
+        poseJob = viewModelScope.launch { frames.collect(::sendPose) }
+    }
+
     fun onBackground(inBackground: Boolean) {
+        this.inBackground = inBackground
         match?.driver?.onBackground(inBackground)
     }
 
@@ -166,6 +193,10 @@ class BattleViewModel(
         exerciseJob?.cancel()
         exerciseJob = null
         attached = null
+        poseJob?.cancel()
+        poseJob = null
+        attachedPoses = null
+        lastPoseAt = null
     }
 
     override fun onCleared() {
@@ -180,8 +211,20 @@ class BattleViewModel(
         recordHandled = false
         val workoutId = UUID.randomUUID().toString()
         val driver = BattleDriver(viewModelScope, connection, clock, ::onExerciseCommand)
-        match = Match(workoutId, connection, driver, isAi, useFakeExercise, fakeGradeOrder)
+        val share = !isAi && sharePose
+        match = Match(workoutId, connection, driver, isAi, useFakeExercise, fakeGradeOrder, share)
+        if (!isAi && !share) connection.sendPose(null)
         return workoutId
+    }
+
+    private fun sendPose(frame: PoseFrame) {
+        val current = match ?: return
+        if (!current.sharePose || inBackground || !current.connection.serverConnected.value) return
+        if (current.driver.state.value.phase !in POSE_PHASES) return
+        val now = clock()
+        lastPoseAt?.let { if (now - it < POSE_INTERVAL_MS) return }
+        lastPoseAt = now
+        current.connection.sendPose(SharedPose.from(frame))
     }
 
     private fun waitForGuest(room: Hosting) {
@@ -219,5 +262,13 @@ class BattleViewModel(
             is BattleCommand.StopExercise -> if (stopRequest == null) stopRequest = command.saveRecord
             else -> Unit
         }
+    }
+
+    private companion object {
+        /** 자세를 보내는 간격. 초당 10번이면 화면에서 움직임이 끊겨 보이지 않고 데이터는 초당 약 1KB다. */
+        const val POSE_INTERVAL_MS = 100L
+
+        /** 자세를 보내는 단계. 카운트다운부터 내 운동이 끝날 때까지다. */
+        val POSE_PHASES = setOf(BattlePhase.COUNTDOWN, BattlePhase.WAITING_START, BattlePhase.PLAYING)
     }
 }

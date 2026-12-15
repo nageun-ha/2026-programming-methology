@@ -39,6 +39,7 @@ import com.example.prm_project.judge.RealExerciseSession
 import com.example.prm_project.judge.TARGET_POSES
 import com.example.prm_project.model.CalibrationConfig
 import com.example.prm_project.model.ExerciseRecord
+import com.example.prm_project.model.PoseFrame
 import com.example.prm_project.pose.CameraPoseSource
 import com.example.prm_project.pose.CameraPreview
 import com.example.prm_project.pose.PoseCameraView
@@ -47,6 +48,7 @@ import com.example.prm_project.ui.exercise.ExerciseViewModel
 import com.example.prm_project.ui.navigation.WorkoutNavigation
 import com.example.prm_project.ui.record.ExerciseGrassRoute
 import com.example.prm_project.ui.theme.Prm_projectTheme
+import kotlinx.coroutines.flow.Flow
 
 /** 홈에서 운동, 결과, 기록 화면으로 이동하는 앱 진입점이다. */
 class MainActivity : ComponentActivity() {
@@ -84,18 +86,18 @@ private fun CameraExercise(
     onFinished: (ExerciseRecord) -> Unit,
     onCancelReady: () -> Unit,
     exitConfirmationVisible: Boolean,
-) = CameraJudging({ it }) { factory, framing, camera ->
+) = CameraJudging({ it }) { factory, framing, _, camera ->
     ExerciseScreen(factory, onFinished, onCancelReady, exitConfirmationVisible, framingHint = framing, cameraContent = camera)
 }
 
 /**
- * 카메라 권한을 확인하고, 카메라 판정 세션 팩토리와 자세 안내, 카메라 화면을 [content]에 넘긴다.
+ * 카메라 권한을 확인하고, 카메라 판정 세션 팩토리와 자세 안내, 자세 프레임, 카메라 화면을 [content]에 넘긴다.
  * [calibrate]는 저장된 보정값을 이 운동에 맞게 바꾼다(대결은 허용 오차 보정을 0으로 고정).
  */
 @Composable
 private fun CameraJudging(
     calibrate: (CalibrationConfig) -> CalibrationConfig,
-    content: @Composable (ViewModelProvider.Factory, FramingHint, @Composable (Modifier) -> Unit) -> Unit,
+    content: @Composable (ViewModelProvider.Factory, FramingHint, Flow<PoseFrame>, @Composable (Modifier) -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val hasPermission = { checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }
@@ -123,7 +125,7 @@ private fun CameraJudging(
             camera.source.frames.collect { value = stabilizer.update(judgeFraming(it), it.timestampMs).hint }
         }
     }
-    content(factory, framing) {
+    content(factory, framing, camera.source.frames) {
         PoseCameraView(camera.source.frames, it, analyzer = camera.source.analyzer)
     }
 }

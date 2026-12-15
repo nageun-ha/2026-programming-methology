@@ -110,4 +110,24 @@ class FakeMatchConnectionTest {
         assertEquals(RoomStatus.FINISHED, room.status)
         assertEquals(false, room.players.getValue(FakeMatchConnection.ME).connected)
     }
+
+    @Test
+    fun `AI 자세 창은 휴식 박자에 서 있고 자세 박자에는 목표 자세를 보여 준다`() = runTest {
+        val connection = FakeMatchConnection(backgroundScope)
+        val match = Match(this, connection)
+        val standing = (connection.opponentPose.value as OpponentPose.Shown).pose
+        runCurrent()
+        match.driver.onCountdownDone()
+        runCurrent()
+        // 데모 채보는 휴식 3박 뒤 스쿼트 4박이다. 박자 1(휴식)과 박자 4(스쿼트)를 본다.
+        advanceTimeBy(1_500L)
+        val rest = connection.opponentPose.value as OpponentPose.Shown
+        assertEquals(standing, rest.pose)
+        assertEquals(2, rest.sequence)
+        advanceTimeBy(3_000L)
+        val squat = connection.opponentPose.value as OpponentPose.Shown
+        assertEquals(5, squat.sequence)
+        assertTrue(squat.pose != standing)
+        assertTrue(squat.pose.points.isNotEmpty())
+    }
 }

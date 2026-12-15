@@ -2,6 +2,8 @@ package com.example.prm_project.ui.battle
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,23 +31,34 @@ import com.example.prm_project.BuildConfig
 import com.example.prm_project.battle.BattlePhase
 import com.example.prm_project.battle.CancelReason
 import com.example.prm_project.battle.BattleState
+import com.example.prm_project.battle.OpponentPose
 import com.example.prm_project.data.RecordRepository
 import com.example.prm_project.judge.DEMO_CHART
 import com.example.prm_project.judge.FakeExerciseSession
 import com.example.prm_project.judge.FramingHint
 import com.example.prm_project.model.ExerciseRecord
+import com.example.prm_project.model.PoseFrame
+import com.example.prm_project.pose.FakePoseSource
 import com.example.prm_project.ui.exercise.CameraPlaceholder
 import com.example.prm_project.ui.exercise.ExerciseScreen
 import com.example.prm_project.ui.exercise.ExerciseViewModel
 import com.example.prm_project.ui.navigation.WorkoutNavigationState
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * 실제 카메라 판정으로 대결 운동 화면을 그려 주는 쪽. 권한을 확인하고 운동 ViewModel 팩토리, 자세 안내,
- * 카메라 화면을 [render]에 넘긴다. 대결 보정값(허용 오차 보정 0)은 구현하는 쪽이 적용한다.
+ * 자세 프레임, 카메라 화면을 [render]에 넘긴다. 대결 보정값(허용 오차 보정 0)은 구현하는 쪽이 적용한다.
+ * 자세 프레임은 상대에게 보낼 내 자세다.
  */
 typealias BattleCameraContent = @Composable (
-    render: @Composable (factory: ViewModelProvider.Factory, framingHint: FramingHint, camera: @Composable (Modifier) -> Unit) -> Unit,
+    render: @Composable (
+        factory: ViewModelProvider.Factory,
+        framingHint: FramingHint,
+        frames: Flow<PoseFrame>,
+        camera: @Composable (Modifier) -> Unit,
+    ) -> Unit,
 ) -> Unit
 
 const val BATTLE_ROUTE = "battle"
@@ -185,9 +198,12 @@ fun NavGraphBuilder.battleRoutes(
             (state.phase in IN_EXERCISE || battle.exerciseStartRequested) &&
             state.phase != BattlePhase.LEFT && state.phase != BattlePhase.CANCELLED
         if (exercising && !workouts.saving && !workouts.saveFailed && workouts.result == null) {
-            val exerciseContent: @Composable (ViewModelProvider.Factory, FramingHint, (@Composable (Modifier) -> Unit)) -> Unit =
-                { factory, framing, cameraView ->
-                    BattleExercise(battle, state, opponentName, factory, framing, cameraView, onFinished, { confirmExit = true }, confirmExit)
+            val exerciseContent: @Composable (ViewModelProvider.Factory, FramingHint, Flow<PoseFrame>, (@Composable (Modifier) -> Unit)) -> Unit =
+                { factory, framing, frames, cameraView ->
+                    BattleExercise(
+                        battle, state, opponentName, match.connection.opponentPose, factory, framing, frames, cameraView,
+                        onFinished, { confirmExit = true }, confirmExit,
+                    )
                 }
             if (BuildConfig.DEBUG && match.useFakeExercise) {
                 val cycle = match.gradeOrder.cycle
@@ -196,7 +212,9 @@ fun NavGraphBuilder.battleRoutes(
                         FakeExerciseSession(scope, chart = chart, gradeCycle = cycle)
                     }
                 }
-                exerciseContent(factory, FramingHint.OK) { CameraPlaceholder(it) }
+                // 카메라가 없으니 가짜 자세 시나리오를 상대에게 보낸다.
+                val frames = remember(match) { FakePoseSource().frames }
+                exerciseContent(factory, FramingHint.OK, frames) { CameraPlaceholder(it) }
             } else {
                 camera(exerciseContent)
             }
@@ -278,6 +296,8 @@ private fun RoomForm(
         error = battle.lobbyError?.message,
         onSubmit = { onSubmit(name, password) },
         onCancel = onCancel,
+        sharePose = battle.sharePose,
+        onSharePoseChange = { battle.sharePose = it },
     )
 }
 
@@ -287,8 +307,10 @@ private fun BattleExercise(
     battle: BattleViewModel,
     state: BattleState,
     opponentName: String,
+    opponentPoses: StateFlow<OpponentPose>,
     factory: ViewModelProvider.Factory,
     framingHint: FramingHint,
+    frames: Flow<PoseFrame>,
     cameraContent: @Composable (Modifier) -> Unit,
     onFinished: (ExerciseRecord) -> Unit,
     onExitRequest: () -> Unit,
@@ -296,25 +318,30 @@ private fun BattleExercise(
 ) {
     val sessionKey = rememberSaveable { UUID.randomUUID().toString() }
     val exercise: ExerciseViewModel = viewModel(key = sessionKey, factory = factory)
+    val opponentPose by opponentPoses.collectAsStateWithLifecycle()
     LaunchedEffect(exercise) { battle.attachExercise(exercise.state) }
+    LaunchedEffect(frames) { battle.attachPoseFrames(frames) }
     LaunchedEffect(exercise, battle.exerciseStartRequested) { if (battle.exerciseStartRequested) exercise.start() }
     LaunchedEffect(exercise, battle.stopRequest) { if (battle.stopRequest != null) exercise.finish() }
-    ExerciseScreen(
-        factory = factory,
-        onFinished = onFinished,
-        onCancelReady = onExitRequest,
-        exitConfirmationVisible = exitConfirmationVisible,
-        sessionKey = sessionKey,
-        viewModel = exercise,
-        framingHint = framingHint,
-        cameraContent = cameraContent,
-        onReady = battle::onCountdownDone,
-        // 카운트다운이 끝난 뒤에는 회전해도 다시 세지 않는다.
-        readyWaitingMessage = if (state.phase == BattlePhase.COUNTDOWN) null else "상대를 기다리는 중",
-        onStopPlaying = onExitRequest,
-        hud = { BattleHud(state, opponentName, it) },
-        showCombo = false,
-    )
+    Box(Modifier.fillMaxSize()) {
+        ExerciseScreen(
+            factory = factory,
+            onFinished = onFinished,
+            onCancelReady = onExitRequest,
+            exitConfirmationVisible = exitConfirmationVisible,
+            sessionKey = sessionKey,
+            viewModel = exercise,
+            framingHint = framingHint,
+            cameraContent = cameraContent,
+            onReady = battle::onCountdownDone,
+            // 카운트다운이 끝난 뒤에는 회전해도 다시 세지 않는다.
+            readyWaitingMessage = if (state.phase == BattlePhase.COUNTDOWN) null else "상대를 기다리는 중",
+            onStopPlaying = onExitRequest,
+            hud = { BattleHud(state, opponentName, it) },
+            showCombo = false,
+        )
+        OpponentPoseWindow(opponentPose, opponentName, Modifier.fillMaxSize())
+    }
 }
 
 @Composable

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -205,6 +207,8 @@ fun RoomFormScreen(
     error: String?,
     onSubmit: () -> Unit,
     onCancel: () -> Unit,
+    sharePose: Boolean,
+    onSharePoseChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -228,6 +232,23 @@ fun RoomFormScreen(
             supportingText = error?.let { { Text(it) } },
             modifier = Modifier.fillMaxWidth(),
         )
+        // 줄 전체를 눌러도 바뀌게 해 스위치를 정확히 누르지 않아도 된다.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .toggleable(sharePose, enabled = !busy, role = Role.Switch, onValueChange = onSharePoseChange),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("내 자세 보내기", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "대결 중 내 관절 위치가 상대에게 보여요. 카메라 영상은 보내지 않아요.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = sharePose, onCheckedChange = null, enabled = !busy)
+        }
         Button(
             onClick = onSubmit,
             enabled = !busy && RoomNames.isValidName(name) && RoomNames.isValidPassword(password),
@@ -273,5 +294,8 @@ private fun RoomWaitingPreview() = Prm_projectTheme { RoomWaitingScreen("우리�
 @Preview(widthDp = 360, heightDp = 640)
 @Composable
 private fun RoomFormPreview() = Prm_projectTheme {
-    RoomFormScreen("방 들어가기", "입장", "우리반", {}, "4839", {}, busy = false, error = "비밀번호가 틀렸어요.", {}, {})
+    RoomFormScreen(
+        "방 들어가기", "입장", "우리반", {}, "4839", {}, busy = false, error = "비밀번호가 틀렸어요.", {}, {},
+        sharePose = true, onSharePoseChange = {},
+    )
 }
