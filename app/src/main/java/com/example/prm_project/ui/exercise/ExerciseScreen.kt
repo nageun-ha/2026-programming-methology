@@ -137,20 +137,27 @@ fun ExerciseLayout(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         Column(Modifier.fillMaxWidth().weight(0.55f)) {
-            Box(Modifier.fillMaxWidth().weight(1f)) {
+            // 자세 비교가 있으면 채보는 위 30%로 올리고, 아래 70%에 모범 자세와 내 자세를 겹쳐 그린다.
+            Box(Modifier.fillMaxWidth().weight(if (poseFrames == null) 1f else 0.3f)) {
                 ChartLane(
                     chart = chart,
                     state = state,
                     modifier = Modifier.fillMaxSize(),
                     poseBones = { id -> poseMap[id]?.boneDirections },
                 )
-                BeatGradeHeader(chart, state, Modifier.align(Alignment.TopCenter), showCombo)
-                hud(Modifier.align(Alignment.BottomCenter))
+                if (poseFrames == null) {
+                    BeatGradeHeader(chart, state, Modifier.align(Alignment.TopCenter), showCombo)
+                    hud(Modifier.align(Alignment.BottomCenter))
+                }
             }
-            if (poseFrames != null) {
+            if (poseFrames != null) Column(Modifier.fillMaxWidth().weight(0.7f).background(MaterialTheme.colorScheme.surface)) {
                 val (poseId, now) = comparePose(chart, state) ?: (null to false)
                 val bones = poseId?.let { poseMap[it]?.boneDirections ?: defaultBones(it) }
-                PoseComparePanel(poseFrames, bones, now, Modifier.height(120.dp).background(MaterialTheme.colorScheme.surface))
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    PoseComparePanel(poseFrames, bones, now, Modifier.fillMaxSize())
+                    BeatGradeHeader(chart, state, Modifier.align(Alignment.TopCenter), showCombo)
+                }
+                hud(Modifier)
             }
         }
     }
