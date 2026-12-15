@@ -26,6 +26,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.ViewModelProvider
+import com.example.prm_project.battle.BattleRules
 import com.example.prm_project.data.CalibrationConfigStore
 import com.example.prm_project.data.RecordDatabase
 import com.example.prm_project.data.RecordRepository
@@ -35,6 +37,7 @@ import com.example.prm_project.judge.FramingStabilizer
 import com.example.prm_project.judge.judgeFraming
 import com.example.prm_project.judge.RealExerciseSession
 import com.example.prm_project.judge.TARGET_POSES
+import com.example.prm_project.model.CalibrationConfig
 import com.example.prm_project.model.ExerciseRecord
 import com.example.prm_project.pose.CameraPoseSource
 import com.example.prm_project.pose.CameraPreview
@@ -63,6 +66,7 @@ class MainActivity : ComponentActivity() {
                             CameraExercise(onFinished, onCancelReady, exitConfirmationVisible)
                         },
                         records = { ExerciseGrassRoute(repository) },
+                        battleCamera = { render -> CameraJudging(BattleRules::calibration, render) },
                         modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                     )
                 }
@@ -80,6 +84,18 @@ private fun CameraExercise(
     onFinished: (ExerciseRecord) -> Unit,
     onCancelReady: () -> Unit,
     exitConfirmationVisible: Boolean,
+) = CameraJudging({ it }) { factory, framing, camera ->
+    ExerciseScreen(factory, onFinished, onCancelReady, exitConfirmationVisible, framingHint = framing, cameraContent = camera)
+}
+
+/**
+ * 카메라 권한을 확인하고, 카메라 판정 세션 팩토리와 자세 안내, 카메라 화면을 [content]에 넘긴다.
+ * [calibrate]는 저장된 보정값을 이 운동에 맞게 바꾼다(대결은 허용 오차 보정을 0으로 고정).
+ */
+@Composable
+private fun CameraJudging(
+    calibrate: (CalibrationConfig) -> CalibrationConfig,
+    content: @Composable (ViewModelProvider.Factory, FramingHint, @Composable (Modifier) -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val hasPermission = { checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }
@@ -94,7 +110,7 @@ private fun CameraExercise(
     val camera = viewModel<CameraPoseHolder>()
     val factory = remember(camera) {
         ExerciseViewModel.factory(DEMO_CHART) { scope, chart ->
-            RealExerciseSession(scope, camera.source.frames, chart, POSES, camera.calibration)
+            RealExerciseSession(scope, camera.source.frames, chart, POSES, calibrate(camera.calibration))
         }
     }
     // 프레임이 없으면(사람 없음) NOT_VISIBLE로 남아 준비 카운트다운이 멈춘다.
@@ -107,9 +123,9 @@ private fun CameraExercise(
             camera.source.frames.collect { value = stabilizer.update(judgeFraming(it), it.timestampMs).hint }
         }
     }
-    ExerciseScreen(factory, onFinished, onCancelReady, exitConfirmationVisible, framingHint = framing, cameraContent = {
+    content(factory, framing) {
         PoseCameraView(camera.source.frames, it, analyzer = camera.source.analyzer)
-    })
+    }
 }
 
 private val POSES = TARGET_POSES.associateBy { it.id }

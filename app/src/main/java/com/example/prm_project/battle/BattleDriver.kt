@@ -3,6 +3,8 @@ package com.example.prm_project.battle
 import com.example.prm_project.model.ExerciseState
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,11 +18,14 @@ import kotlinx.coroutines.launch
  * [scope]는 한 스레드에서 도는 곳이어야 한다(앱에서는 viewModelScope).
  */
 class BattleDriver(
-    private val scope: CoroutineScope,
+    parentScope: CoroutineScope,
     private val connection: MatchConnection,
     clock: () -> Long,
     private val onExerciseCommand: (BattleCommand) -> Unit,
 ) {
+    /** 대결이 끝나고 쓰기도 모두 끝나면 취소해 수집과 시계를 멈춘다. */
+    private val job = SupervisorJob(parentScope.coroutineContext[Job])
+    private val scope = CoroutineScope(parentScope.coroutineContext + job)
     private val machine = BattleMachine(connection.myUid, connection.isHost, clock)
     private val _state = MutableStateFlow(machine.state)
     val state: StateFlow<BattleState> = _state.asStateFlow()
@@ -66,6 +71,7 @@ class BattleDriver(
         if (machine.isOver && machine.pendingWrites == 0 && !closed) {
             closed = true
             connection.close()
+            job.cancel()
         }
     }
 
