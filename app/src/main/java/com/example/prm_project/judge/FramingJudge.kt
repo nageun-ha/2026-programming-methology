@@ -26,8 +26,9 @@ data class FramingThresholds(
  * 1. [DetectionState.SOFTWARE_LOSS] → [PoseFrame.lowConfidence]가 있으면 [FramingHint.LOW_LIGHT], 없으면
  *    [FramingHint.NOT_VISIBLE]. 직전 관절이 그대로 들어 있어 옛 좌표로 OK가 나와 준비 시간이 쌓이지 않게 먼저 본다.
  *    이때 edge는 항상 0이다.
- * 2. 가장자리([PoseFrame.edge], 화면 기준): 위·아래 또는 좌우 양쪽 → [FramingHint.STEP_BACK],
+ * 2. 가장자리([PoseFrame.edge], 화면 기준): 위 또는 좌우 양쪽 → [FramingHint.STEP_BACK],
  *    왼쪽만 → [FramingHint.MOVE_RIGHT], 오른쪽만 → [FramingHint.MOVE_LEFT]. 잘린 쪽의 반대로 가라는 안내다.
+ *    아래쪽은 보지 않는다. 무릎 아래가 잘려도 보이는 관절로 판정하므로 준비를 막지 않는다.
  *    잡힌 관절이 없어도 본다. 화면 밖으로 나가 신뢰도 높은 관절이 없을 때 "어두워요" 대신 돌아올 방향을 알려 주기 위해서다
  *    (완전히 나가면 edge는 직전 값을 유지한다, #50).
  * 3. 잡힌 관절이 없음 → 1번과 같이 [FramingHint.LOW_LIGHT] 또는 [FramingHint.NOT_VISIBLE].
@@ -42,7 +43,7 @@ fun judgeFraming(frame: PoseFrame, thresholds: FramingThresholds = FramingThresh
     val left = frame.edge.left >= level
     val right = frame.edge.right >= level
     when {
-        frame.edge.top >= level || frame.edge.bottom >= level || (left && right) -> return FramingHint.STEP_BACK
+        frame.edge.top >= level || (left && right) -> return FramingHint.STEP_BACK
         left -> return FramingHint.MOVE_RIGHT
         right -> return FramingHint.MOVE_LEFT
     }

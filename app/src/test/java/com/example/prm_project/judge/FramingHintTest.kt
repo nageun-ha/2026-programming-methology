@@ -64,9 +64,9 @@ class FramingHintTest {
     }
 
     @Test
-    fun `위나 아래가 잘리거나 좌우가 둘 다 잘리면 STEP_BACK`() {
+    fun `위가 잘리거나 좌우가 둘 다 잘리면 STEP_BACK, 아래만 잘리면 OK`() {
         assertEquals(FramingHint.STEP_BACK, judgeFraming(cut(top = 0.6f)))
-        assertEquals(FramingHint.STEP_BACK, judgeFraming(cut(bottom = 0.6f)))
+        assertEquals(FramingHint.OK, judgeFraming(cut(bottom = 0.6f)))
         assertEquals(FramingHint.STEP_BACK, judgeFraming(cut(left = 0.6f, right = 0.6f)))
     }
 
