@@ -3,6 +3,7 @@ package com.example.prm_project.online
 import com.example.prm_project.routine.Routine
 import com.example.prm_project.routine.RoutineCodes
 import com.example.prm_project.routine.RoutineShare
+import com.example.prm_project.routine.SHARE_LIMIT
 import com.example.prm_project.routine.ShareError
 import com.example.prm_project.routine.ShareResult
 import com.google.firebase.FirebaseNetworkException
@@ -19,6 +20,20 @@ import kotlinx.coroutines.withTimeout
  * 루틴·채보 코드는 한 입력창(코드로 가져오기)에서 함께 받으므로, 새 코드가 다른 쪽([node])에 이미 있으면 쓰지 않는다.
  */
 internal suspend fun FirebaseDatabase.codeTaken(node: String, code: String): Boolean = getReference(node).child(code).get().await().exists()
+
+/** 한도를 다 써서 더 올릴 수 없다. */
+internal class ShareLimitReached : Exception()
+
+/**
+ * [path]에 공유 한 건을 쓰면서 내 공유 수(`limits/{uid}/shares`)를 같은 요청에서 1 올린다.
+ * 보안 규칙은 둘이 함께일 때만 받아 주므로, 코드가 겹쳐 거부되면 수도 오르지 않는다.
+ */
+internal suspend fun FirebaseDatabase.writeShare(uid: String, path: String, value: Map<String, Any>): Boolean {
+    val counter = "limits/$uid/shares"
+    val count = getReference(counter).get().await().getValue(Long::class.java) ?: 0L
+    if (count >= SHARE_LIMIT) throw ShareLimitReached()
+    return reference.updateChildren(mapOf(path to value, counter to count + 1)).succeeded()
+}
 
 /**
  * `routines/{코드}`에 루틴을 올리고 받는다. 코드는 한 번 쓰면 바뀌지 않는다(보안 규칙이 덮어쓰기를 막는다).
@@ -40,7 +55,7 @@ class FirebaseRoutineShare(
                 "owner" to uid,
                 "createdAt" to ServerValue.TIMESTAMP,
             )
-            if (timed { db.getReference(ROUTINES).child(code).setValue(value).succeeded() }) return@call ShareResult.Done(code)
+            if (timed { db.writeShare(uid, "$ROUTINES/$code", value) }) return@call ShareResult.Done(code)
         }
         ShareResult.Failed(ShareError.UNKNOWN)
     }
@@ -71,7 +86,13 @@ class FirebaseRoutineShare(
     } catch (error: Exception) {
         logger.log(Level.WARNING, "Routine share failed", error)
         val network = error is NetworkFailure || error is FirebaseNetworkException || error.cause is FirebaseNetworkException
-        ShareResult.Failed(if (network) ShareError.NETWORK else ShareError.UNKNOWN)
+        ShareResult.Failed(
+            when {
+                error is ShareLimitReached -> ShareError.LIMIT
+                network -> ShareError.NETWORK
+                else -> ShareError.UNKNOWN
+            },
+        )
     }
 
     private class NetworkFailure(cause: Throwable) : Exception(cause)

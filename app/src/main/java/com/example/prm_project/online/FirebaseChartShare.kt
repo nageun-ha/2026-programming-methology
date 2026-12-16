@@ -33,7 +33,7 @@ class FirebaseChartShare(
             val code = RoutineCodes.new()
             if (timed { db.codeTaken(ROUTINES, code) }) return@repeat
             val value = mapOf(NAME to chart.name, DATA to data, "owner" to uid, "createdAt" to ServerValue.TIMESTAMP)
-            if (timed { db.getReference(CHARTS).child(code).setValue(value).succeeded() }) return@call ShareResult.Done(code)
+            if (timed { db.writeShare(uid, "$CHARTS/$code", value) }) return@call ShareResult.Done(code)
         }
         ShareResult.Failed(ShareError.UNKNOWN)
     }
@@ -65,7 +65,13 @@ class FirebaseChartShare(
     } catch (error: Exception) {
         logger.log(Level.WARNING, "Chart share failed", error)
         val network = error is NetworkFailure || error is FirebaseNetworkException || error.cause is FirebaseNetworkException
-        ShareResult.Failed(if (network) ShareError.NETWORK else ShareError.UNKNOWN)
+        ShareResult.Failed(
+            when {
+                error is ShareLimitReached -> ShareError.LIMIT
+                network -> ShareError.NETWORK
+                else -> ShareError.UNKNOWN
+            },
+        )
     }
 
     private class NetworkFailure(cause: Throwable) : Exception(cause)

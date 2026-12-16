@@ -50,7 +50,7 @@
     "routines": {
       "$code": {
         ".read": "auth != null",
-        ".write": "auth != null && !data.exists() && $code.matches(/^[A-HJKMNP-Z2-9]{6}$/)",
+        ".write": "auth != null && !data.exists() && $code.matches(/^[A-HJKMNP-Z2-9]{6}$/) && newData.parent().parent().child('limits').child(auth.uid).child('shares').val() === (root.child('limits').child(auth.uid).child('shares').exists() ? root.child('limits').child(auth.uid).child('shares').val() : 0) + 1",
         ".validate": "newData.hasChildren(['name', 'charts', 'owner', 'createdAt'])",
         "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20" },
         "charts": { ".validate": "newData.isString() && newData.val().matches(/^([a-z_]{1,20}|code:[A-HJKMNP-Z2-9]{6})(,([a-z_]{1,20}|code:[A-HJKMNP-Z2-9]{6})){0,9}$/)" },
@@ -62,12 +62,22 @@
     "charts": {
       "$code": {
         ".read": "auth != null",
-        ".write": "auth != null && !data.exists() && $code.matches(/^[A-HJKMNP-Z2-9]{6}$/)",
+        ".write": "auth != null && !data.exists() && $code.matches(/^[A-HJKMNP-Z2-9]{6}$/) && newData.parent().parent().child('limits').child(auth.uid).child('shares').val() === (root.child('limits').child(auth.uid).child('shares').exists() ? root.child('limits').child(auth.uid).child('shares').val() : 0) + 1",
         ".validate": "newData.hasChildren(['name', 'data', 'owner', 'createdAt'])",
         "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20" },
         "data": { ".validate": "newData.isString() && newData.val().length <= 8000 && newData.val().beginsWith('{') && newData.val().contains('\"v\":1')" },
         "owner": { ".validate": "newData.val() === auth.uid" },
         "createdAt": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "limits": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "shares": {
+          ".write": "auth != null && auth.uid === $uid && newData.exists()",
+          ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1 && newData.val() <= 100"
+        },
         "$other": { ".validate": false }
       }
     },
