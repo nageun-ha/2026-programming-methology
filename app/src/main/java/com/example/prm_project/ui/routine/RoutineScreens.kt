@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -38,7 +39,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.prm_project.judge.CHART_OPTIONS
+import com.example.prm_project.judge.allChartOptions
 import com.example.prm_project.judge.chartOption
 import com.example.prm_project.routine.Routine
 import com.example.prm_project.routine.RoutineCodes
@@ -46,7 +47,13 @@ import com.example.prm_project.ui.theme.Prm_projectTheme
 
 /** 채보 선택 화면 위쪽의 "내 루틴" 묶음. 루틴 시작·공유·삭제, 새 루틴 만들기, 코드로 가져오기를 한다. */
 @Composable
-fun ColumnScope.RoutineSection(routines: RoutineViewModel, onStart: (Routine) -> Unit, onCreate: () -> Unit) {
+@OptIn(ExperimentalLayoutApi::class)
+fun ColumnScope.RoutineSection(
+    routines: RoutineViewModel,
+    onStart: (Routine) -> Unit,
+    onCreate: () -> Unit,
+    onCreateChart: () -> Unit = {},
+) {
     var importing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     routines.routines.forEach { routine ->
@@ -62,13 +69,14 @@ fun ColumnScope.RoutineSection(routines: RoutineViewModel, onStart: (Routine) ->
             }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 만들기 두 가지와 가져오기를 한 줄에 둔다. 코드 하나로 루틴과 채보를 모두 받는다.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onCreate) { Text("루틴 만들기") }
+        OutlinedButton(onClick = onCreateChart) { Text("영상으로 만들기") }
         OutlinedButton(onClick = { routines.clearMessage(); importing = true }, enabled = !routines.busy) { Text("코드로 가져오기") }
         if (routines.busy) CircularProgressIndicator(Modifier.padding(4.dp))
     }
     routines.message?.takeIf { !importing }?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-    Text("채보 하나만 하기", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
 
     if (importing) ImportDialog(routines) { importing = false }
     routines.shared?.let { routine -> SharedCodeDialog(routine) { routines.shared = null } }
@@ -165,7 +173,7 @@ fun RoutineEditScreen(onSave: (String, List<String>) -> Unit, onCancel: () -> Un
         }
         Text("채보 추가", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CHART_OPTIONS.forEach { option ->
+            allChartOptions().forEach { option ->
                 AssistChip(
                     onClick = { if (steps.size < Routine.MAX_STEPS) steps += option.id },
                     label = { Text("+ ${option.title}") },

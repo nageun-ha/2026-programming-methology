@@ -54,11 +54,15 @@ import com.example.prm_project.ui.result.ExerciseResultScreen
 import com.example.prm_project.ui.routine.RoutineEditScreen
 import com.example.prm_project.ui.routine.RoutineSection
 import com.example.prm_project.ui.routine.RoutineViewModel
+import com.example.prm_project.ui.userchart.ChartCreateScreen
+import com.example.prm_project.ui.userchart.UserChartSection
+import com.example.prm_project.ui.userchart.UserChartViewModel
 import java.util.UUID
 
 private const val TITLE_ROUTE = "title"
 private const val EXERCISE_ROUTE = "exercise/{workoutId}/{chartId}"
 private const val ROUTINE_EDIT_ROUTE = "routine/new"
+private const val CHART_CREATE_ROUTE = "chart/new"
 
 /**
  * 홈, 채보 선택, 운동, 결과, 기록, 대결 화면을 연결한다. 운동, 기록, 대결 카메라 화면은 호출자가 제공한다.
@@ -74,6 +78,7 @@ fun WorkoutNavigation(
     state: WorkoutNavigationState = viewModel(),
     battle: BattleViewModel = viewModel(),
     routines: RoutineViewModel = viewModel(factory = RoutineViewModel.factory(LocalContext.current.applicationContext)),
+    userChartModel: UserChartViewModel = viewModel(factory = UserChartViewModel.factory(LocalContext.current.applicationContext)),
 ) {
     val nav = rememberNavController()
     // 진행 중인 운동의 "운동ID/채보ID". 홈에 돌아오면 이 운동으로 다시 들어간다.
@@ -121,9 +126,24 @@ fun WorkoutNavigation(
                             }
                         },
                         onCreate = { nav.navigate(ROUTINE_EDIT_ROUTE) { launchSingleTop = true } },
+                        onCreateChart = { nav.navigate(CHART_CREATE_ROUTE) { launchSingleTop = true } },
                     )
+                    UserChartSection(
+                        userChartModel,
+                        onStart = { chartId ->
+                            if (atSelect()) {
+                                routineId = null
+                                startChart(chartId, "home")
+                            }
+                        },
+                        onCreate = { nav.navigate(CHART_CREATE_ROUTE) { launchSingleTop = true } },
+                    )
+                    Text("채보 하나만 하기", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                 },
             )
+        }
+        composable(CHART_CREATE_ROUTE) {
+            ChartCreateScreen(userChartModel, onDone = { nav.popBackStack() })
         }
         composable(ROUTINE_EDIT_ROUTE) {
             RoutineEditScreen(
