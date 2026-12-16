@@ -128,14 +128,15 @@ fun ChartLane(
         val beatMs = (60_000L / chart.bpm.coerceAtLeast(1)).coerceAtLeast(1L)
         val nowBeats = elapsedMs.value.toFloat() / beatMs
         val beatW = 96.dp.toPx()
-        val side = minOf(82.dp.toPx(), size.height * 0.54f)
+        val side = minOf(82.dp.toPx(), size.height * 0.54f / CARD_ASPECT)
+        val cardH = side * CARD_ASPECT
         val judgeX = 24.dp.toPx()
-        val top = (size.height - side) * 0.68f
+        val top = (size.height - cardH) * 0.68f
         val corner = CornerRadius(12.dp.toPx())
 
         for (k in nowBeats.toInt()..nowBeats.toInt() + (size.width / beatW).toInt() + 1) {
             val x = judgeX + (k - nowBeats) * beatW
-            drawLine(colors.outline, Offset(x, top - 8.dp.toPx()), Offset(x, top + side + 8.dp.toPx()), 1.dp.toPx())
+            drawLine(colors.outline, Offset(x, top - 8.dp.toPx()), Offset(x, top + cardH + 8.dp.toPx()), 1.dp.toPx())
         }
         segments.forEachIndexed { idx, seg ->
             val offset = displayOffset(seg.startBeat, seg.endBeat, nowBeats) ?: return@forEachIndexed
@@ -145,7 +146,7 @@ fun ChartLane(
             val active = nowBeats >= seg.startBeat
             val tailRight = judgeX + (seg.endBeat - 1 - nowBeats) * beatW + side
             if (!seg.isRest && tailRight > headX + side * 0.55f) {
-                drawLongBar(seg, nowBeats, judgeX, headX, tailRight, top, side, beatW, fade, accent)
+                drawLongBar(seg, nowBeats, judgeX, headX, tailRight, top, side, cardH, beatW, fade, accent)
             }
             if (seg.isRest) {
                 val fgAlpha = (if (active) 0.95f else 0.72f) * fade
@@ -220,16 +221,19 @@ fun ChartLane(
         val pulse = if (inWorkout) (1f - (nowBeats - floor(nowBeats)) / 0.34f).coerceIn(0f, 1f) else 0f
         if (pulse > 0f) {
             val exp = pulse * 3.2.dp.toPx()
-            drawRoundRect(colors.primary.copy(alpha = 0.13f * pulse), Offset(judgeX, top), Size(side, side), corner)
+            drawRoundRect(colors.primary.copy(alpha = 0.13f * pulse), Offset(judgeX, top), Size(side, cardH), corner)
+            // 판정 타이밍에 판정 칸 카드가 짧게 번쩍인다(흰빛 최대 22%, 0.3박 동안 사라짐)
+            val flash = (1f - (nowBeats - floor(nowBeats)) / FLASH_BEATS).coerceIn(0f, 1f)
+            if (flash > 0f) drawRoundRect(Color.White.copy(alpha = 0.22f * flash), Offset(judgeX, top), Size(side, cardH), corner)
             drawRoundRect(
                 color = colors.primary.copy(alpha = 0.42f * pulse),
                 topLeft = Offset(judgeX - exp, top - exp),
-                size = Size(side + exp * 2, side + exp * 2),
+                size = Size(side + exp * 2, cardH + exp * 2),
                 cornerRadius = CornerRadius(12.dp.toPx() + exp),
                 style = Stroke((2 + pulse * 2.8f).dp.toPx()),
             )
         }
-        drawRoundRect(accent, Offset(judgeX, top), Size(side, side), corner, Stroke((2 + pulse).dp.toPx()))
+        drawRoundRect(accent, Offset(judgeX, top), Size(side, cardH), corner, Stroke((2 + pulse).dp.toPx()))
     }
 }
 
@@ -241,12 +245,13 @@ private fun DrawScope.drawLongBar(
     tailRight: Float,
     top: Float,
     side: Float,
+    cardH: Float,
     beatW: Float,
     fade: Float,
     primary: Color,
 ) {
     val barH = side * 0.52f
-    val barTop = top + (side - barH) / 2
+    val barTop = top + (cardH - barH) / 2
     val barLeft = headX + side * 0.5f
     val barSize = Size(tailRight - barLeft, barH)
     val barCorner = CornerRadius(8.dp.toPx())
@@ -277,10 +282,10 @@ private fun DrawScope.drawPoseCard(
     fg: Color,
     strokeWidth: Float = 1.dp.toPx(),
 ) {
-    val sz = Size(side, side)
+    val sz = Size(side, side * CARD_ASPECT)
     drawRoundRect(fill, topLeft, sz, CornerRadius(radius))
     drawRoundRect(border, topLeft, sz, CornerRadius(radius), Stroke(strokeWidth))
-    drawPoseStick(bones, topLeft, sz, fg)
+    drawPoseStick(bones, topLeft, sz, fg, centered = true)
 }
 
 /** 신호등 보행자 멈춤 실루엣과 `STOP / REST` 라벨이 담긴 휴식 카드를 그린다 (#33). */
@@ -288,11 +293,11 @@ private fun DrawScope.drawStopCard(
     topLeft: Offset, side: Float, radius: Float,
     fill: Color, border: Color, fg: Color, label: TextLayoutResult,
 ) {
-    val sz = Size(side, side)
+    val sz = Size(side, side * CARD_ASPECT)
     drawRoundRect(fill, topLeft, sz, CornerRadius(radius))
     drawRoundRect(border, topLeft, sz, CornerRadius(radius), Stroke(1.dp.toPx()))
     val cx = topLeft.x + side / 2f
-    val ty = topLeft.y
+    val ty = topLeft.y + side * (CARD_ASPECT - 1f) / 2f // 정사각 그림을 세로 카드 가운데에
     drawCircle(fg, side * 0.072f, Offset(cx, ty + side * 0.19f))
     drawRoundRect(
         color = fg,
@@ -325,22 +330,58 @@ private fun rememberElapsedMs(state: ExerciseState): State<Long> {
     }
 }
 
-/** 거울 화면 기준(사용자 실제 왼쪽 = 화면 왼쪽 -x) 표준 비율 막대 사람을 그린다. [thickness]는 선 굵기(키의 1/11 단위)다. */
-internal fun DrawScope.drawPoseStick(bones: Map<Bone, Float>, topLeft: Offset, size: Size, color: Color, thickness: Float = 0.55f) {
-    val u = size.height / 11f
-    val w = thickness * u
+/** 채보 카드 세로:가로 비율. 정사각보다 조금 길게 해 서 있는 자세가 작아 보이지 않게 한다. */
+private const val CARD_ASPECT = 1.2f
+
+/** 판정 칸이 번쩍인 뒤 사라지는 길이(박). */
+private const val FLASH_BEATS = 0.3f
+
+/**
+ * 거울 화면 기준(사용자 실제 왼쪽 = 화면 왼쪽 -x) 표준 비율 막대 사람을 그린다. [thickness]는 선 굵기(키의 1/11 단위)다.
+ * [centered]면 팔다리 끝까지 포함한 그림 전체를 [size] 가운데에 두고, 넘치면 줄인다(채보 카드용).
+ * 아니면 엉덩이를 가로 가운데 고정점에 둔다(자세 비교 패널은 사용자 뼈대와 같은 기준점을 써야 한다).
+ */
+internal fun DrawScope.drawPoseStick(
+    bones: Map<Bone, Float>,
+    topLeft: Offset,
+    size: Size,
+    color: Color,
+    thickness: Float = 0.55f,
+    centered: Boolean = false,
+) {
+    val u0 = minOf(size.height, size.width * 11f / 9f) / 11f
+    val lines = mutableListOf<Pair<Offset, Offset>>()
     fun step(from: Offset, bone: Bone, len: Float, draw: Boolean = true): Offset {
         val fallback = if (bone == Bone.TORSO || bone == Bone.NECK) -90f else 90f
         val rad = Math.toRadians((bones[bone] ?: fallback).toDouble())
-        val end = from + Offset(cos(rad).toFloat(), sin(rad).toFloat()) * (len * u)
-        if (draw) drawLine(color, from, end, w, StrokeCap.Round)
+        val end = from + Offset(cos(rad).toFloat(), sin(rad).toFloat()) * len
+        if (draw) lines += from to end
         return end
     }
-    val hip = Offset(topLeft.x + size.width / 2, topLeft.y + 5.8f * u)
+    // 키 1 = 11단위인 단위 좌표에서 먼저 그림을 만든다(엉덩이 = 원점)
+    val hip = Offset.Zero
     val neck = step(hip, Bone.TORSO, 2.5f)
-    drawCircle(color, 0.85f * u, step(neck, Bone.NECK, 1.1f, draw = false))
-    step(step(neck + Offset(-0.75f * u, 0.2f * u), Bone.LEFT_UPPER_ARM, 1.4f), Bone.LEFT_FOREARM, 1.3f)
-    step(step(neck + Offset(0.75f * u, 0.2f * u), Bone.RIGHT_UPPER_ARM, 1.4f), Bone.RIGHT_FOREARM, 1.3f)
-    step(step(hip + Offset(-0.55f * u, 0f), Bone.LEFT_THIGH, 1.8f), Bone.LEFT_SHIN, 1.8f)
-    step(step(hip + Offset(0.55f * u, 0f), Bone.RIGHT_THIGH, 1.8f), Bone.RIGHT_SHIN, 1.8f)
+    val head = step(neck, Bone.NECK, 1.1f, draw = false)
+    step(step(neck + Offset(-0.75f, 0.2f), Bone.LEFT_UPPER_ARM, 1.4f), Bone.LEFT_FOREARM, 1.3f)
+    step(step(neck + Offset(0.75f, 0.2f), Bone.RIGHT_UPPER_ARM, 1.4f), Bone.RIGHT_FOREARM, 1.3f)
+    step(step(hip + Offset(-0.55f, 0f), Bone.LEFT_THIGH, 1.8f), Bone.LEFT_SHIN, 1.8f)
+    step(step(hip + Offset(0.55f, 0f), Bone.RIGHT_THIGH, 1.8f), Bone.RIGHT_SHIN, 1.8f)
+    val headR = 0.85f
+    val (u, origin) = if (centered) {
+        val pad = thickness / 2
+        val xs = lines.flatMap { listOf(it.first.x, it.second.x) } + listOf(head.x - headR, head.x + headR)
+        val ys = lines.flatMap { listOf(it.first.y, it.second.y) } + listOf(head.y - headR, head.y + headR)
+        val w = xs.max() - xs.min() + 2 * pad
+        val h = ys.max() - ys.min() + 2 * pad
+        // 카드 안쪽 여백 12%를 남기고, 원래 크기보다 키우지는 않는다
+        val u = minOf(u0, size.width * 0.76f / w, size.height * 0.76f / h)
+        val cx = (xs.max() + xs.min()) / 2
+        val cy = (ys.max() + ys.min()) / 2
+        u to Offset(topLeft.x + size.width / 2 - cx * u, topLeft.y + size.height / 2 - cy * u)
+    } else {
+        u0 to Offset(topLeft.x + size.width / 2, topLeft.y + 5.8f * u0)
+    }
+    val w = thickness * u
+    lines.forEach { (a, b) -> drawLine(color, origin + a * u, origin + b * u, w, StrokeCap.Round) }
+    drawCircle(color, headR * u, origin + head * u)
 }
