@@ -110,7 +110,7 @@ class RealExerciseSession(
 
     private suspend fun judgeBeat(pose: TargetPose, beat: Int, beatTimeMs: Long) {
         val judgeAtMs = _state.value.startedAtMs + beatTimeMs + calibration.poseLatencyOffsetMs
-        val target = pose.copy(toleranceDeg = pose.toleranceDeg + calibration.toleranceOffsetDeg)
+        val target = pose.copy(toleranceDeg = pose.toleranceDeg + calibration.toleranceOffsetDeg + LENIENT_TOLERANCE_DEG)
         val candidates = synchronized(recentFrames) {
             recentFrames.filter { it.timestampMs in judgeAtMs - MAX_FRAME_AGE_MS..judgeAtMs }.takeLast(JUDGE_FRAME_COUNT)
         }.ifEmpty { listOf(PoseFrame(emptyMap(), 1, 1, judgeAtMs, DetectionState.SOFTWARE_LOSS)) }
@@ -126,8 +126,11 @@ class RealExerciseSession(
     }
 
     private companion object {
-        /** 판정에 쓰는 최근 프레임 수. 여러 장이면 그중 가장 좋은 등급을 쓴다. */
-        const val JUDGE_FRAME_COUNT = 1
+        /** 판정에 쓰는 최근 프레임 수. 여러 장이면 그중 가장 좋은 등급을 쓴다. 30fps에서 약 0.17초라 박자에 살짝 늦거나 흔들려도 봐준다. */
+        const val JUDGE_FRAME_COUNT = 5
+
+        /** 자세 허용 오차에 모두 똑같이 더하는 값(°). 인식 오차와 카메라 각도를 너그럽게 봐준다. */
+        const val LENIENT_TOLERANCE_DEG = 10f
 
         /** 들고 있는 최근 프레임 수. 30fps에서 약 2초. */
         const val FRAME_BUFFER_SIZE = 60

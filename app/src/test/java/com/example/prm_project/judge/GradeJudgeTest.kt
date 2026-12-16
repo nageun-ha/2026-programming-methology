@@ -147,27 +147,19 @@ class GradeJudgeTest {
     }
 
     @Test
-    fun `손목과 팔꿈치가 화면 밖이면 MISS`() {
+    fun `잘려서 목표 각도를 하나도 못 재면 인식 실패로 GREAT`() {
         val result = judgeArm(armFrame(90f, out = setOf(Joint.LEFT_WRIST, Joint.LEFT_ELBOW))) // 잰 각도 0개
 
-        assertEquals(Grade.MISS, result.grade)
-        assertFalse(result.recognitionFailed)
+        assertEquals(Grade.GREAT, result.grade)
+        assertTrue(result.recognitionFailed)
     }
 
     @Test
-    fun `잘린 각도가 있고 잰 각도가 MIN_MEASURED_RATIO 미만이면 MISS`() {
-        val withKnee = ARM.copy(targetAngles = ARM.targetAngles + (Joint.LEFT_KNEE to 170f)) // 무릎은 가려짐
-        val result = judgeArm(armFrame(90f, out = setOf(Joint.LEFT_WRIST)), withKnee) // 1/3 < 0.5
+    fun `무릎 아래가 잘려도 잰 각도만으로 판정한다`() {
+        val withKnee = ARM.copy(targetAngles = ARM.targetAngles + (Joint.LEFT_KNEE to 170f))
+        val result = judgeArm(armFrame(90f, out = setOf(Joint.LEFT_WRIST, Joint.LEFT_KNEE)), withKnee) // 3개 중 어깨만 잼
 
-        assertEquals(Grade.MISS, result.grade)
-    }
-
-    @Test
-    fun `다른 관절이 화면 밖이고 목표 각도를 하나도 못 재면 MISS`() {
-        val ankleOut = armFrame(90f, out = setOf(Joint.LEFT_ANKLE)) // USER_CAUSED_LOSS, 팔 각도는 잘리지 않음
-        val result = judgeArm(ankleOut.copy(landmarks = ankleOut.landmarks - Joint.LEFT_ELBOW - Joint.LEFT_WRIST)) // 팔 가려짐
-
-        assertEquals(Grade.MISS, result.grade)
+        assertEquals(Grade.PERFECT, result.grade)
         assertFalse(result.recognitionFailed)
     }
 
