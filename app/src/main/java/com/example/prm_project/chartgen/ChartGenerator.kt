@@ -103,9 +103,9 @@ fun guideBones(frame: PoseFrame): Map<Bone, Float> {
  * 4. 기존 자세와 [GradeThresholds.GREAT_MIN] 이상 맞으면 그 id, 아니면 다른 자세와 크게 다른 관절만 넣은 새 자세.
  * 5. 반복 시작 기준 상대 시각을 박으로 반올림해 자세·휴식 박 수를 정한다.
  *
- * @throws IllegalArgumentException 핵심 자세를 찾지 못했을 때
+ * @return 핵심 자세를 찾지 못하면(프레임이 2개 미만이거나, 멈추는 순간 없이 30° 미만으로 떨기만 할 때) null. 화면은 "동작을 찾지 못했다"로 안내한다.
  */
-fun generateChart(samples: List<AngleSample>, chartId: String, known: List<TargetPose> = TARGET_POSES): GeneratedChart {
+fun generateChart(samples: List<AngleSample>, chartId: String, known: List<TargetPose> = TARGET_POSES): GeneratedChart? {
     // 영상 내내 거의 안 움직이는 관절(바벨 받친 팔 등)은 자세를 가르지 못하고 회차마다 흔들림만 더하므로 뺀다.
     val smoothed = smooth(samples).let { s ->
         val moving = s.flatMap { it.angles.keys }.toSet()
@@ -117,7 +117,7 @@ fun generateChart(samples: List<AngleSample>, chartId: String, known: List<Targe
         .filter { t -> stills.none { t.timeMs in (it.startMs - ChartGenThresholds.MIN_KEY_GAP_MS)..(it.endMs + ChartGenThresholds.MIN_KEY_GAP_MS) } }
         .map { Key(it.timeMs, it.timeMs, it.angles, it.bones) }
     val keys = (stills + turns).sortedBy { it.startMs }
-    require(keys.isNotEmpty()) { "핵심 자세를 찾지 못했다" }
+    if (keys.isEmpty()) return null
 
     val clusters = cluster(keys)
     val kept = clusters.indices.filter { clusters[it].size >= 2 }.ifEmpty { clusters.indices.toList() }.toSet()
