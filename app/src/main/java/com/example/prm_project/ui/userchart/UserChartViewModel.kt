@@ -121,8 +121,9 @@ class UserChartViewModel(
 
     /** 코드의 채보를 받아 내 채보에 추가한다. 이미 받은 코드면 다시 추가하지 않는다. */
     fun import(code: String, onDone: () -> Unit) = remote({ share.download(code) }) { chart ->
-        if (userCharts.none { it.shareCode == chart.shareCode }) update(userCharts + chart)
-        message = "'${chart.name}' 채보를 가져왔어요"
+        val exists = userCharts.any { it.shareCode == chart.shareCode }
+        if (!exists) update(userCharts + chart)
+        message = if (exists) "이미 있는 채보예요" else "'${chart.name}' 채보를 가져왔어요"
         onDone()
     }
 

@@ -168,6 +168,28 @@ class RoutineViewModelTest {
     }
 
     @Test
+    fun `이미 있는 채보나 루틴 코드를 다시 받으면 추가하지 않고 알린다`() = runTest(dispatcher) {
+        chartShare.remote["CHT234"] = chart("my_friend")
+        val vm = newViewModel()
+        vm.import("CHT234") {}
+        runCurrent()
+        vm.import("CHT234") {}
+        runCurrent()
+        assertEquals("이미 있는 채보예요", vm.message)
+        assertEquals(listOf("CHT234"), userCharts.map { it.shareCode })
+
+        share.download = ShareResult.Done(Routine("", "친구 루틴", listOf("demo", "code:CHT234"), shareCode = "RTN234"))
+        vm.import("RTN234") {}
+        runCurrent()
+        assertEquals("'친구 루틴' 루틴을 가져왔어요", vm.message)
+        vm.import("RTN234") {}
+        runCurrent()
+        assertEquals("이미 있는 루틴이에요", vm.message)
+        assertEquals(1, disk.size)
+        assertEquals(listOf("CHT234"), userCharts.map { it.shareCode })
+    }
+
+    @Test
     fun `루틴에도 채보에도 없는 코드면 없는 코드라고 알린다`() = runTest(dispatcher) {
         val vm = newViewModel()
         vm.import("ZZZ234") {}
