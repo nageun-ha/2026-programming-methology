@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -63,6 +64,8 @@ class MainActivity : ComponentActivity() {
     /** 카메라 포즈 인식으로 판정한 운동 기록을 Room에 저장하는 흐름을 연결한다. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 운동·대결 중에는 화면을 만지지 않으므로 기기 자동 꺼짐 시간이 짧으면 플레이 도중 화면이 꺼진다.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge()
         setContent {
             val repository = remember {
