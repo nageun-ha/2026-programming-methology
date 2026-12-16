@@ -2,11 +2,17 @@ package com.example.prm_project.ui.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -82,30 +88,38 @@ fun WorkoutNavigation(
             LaunchedEffect(Unit) {
                 activeWorkoutId?.let { nav.navigate("exercise/$it") { launchSingleTop = true } }
             }
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("POSE BEAT", style = MaterialTheme.typography.headlineMedium)
-                Button(
-                    onClick = {
-                        if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
-                            nav.navigate(SELECT_ROUTE) { launchSingleTop = true }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !state.saving && !state.saveFailed,
-                ) { Text("운동 시작") }
-                Button(
-                    onClick = {
-                        if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
-                            nav.navigate(BATTLE_ROUTE) { launchSingleTop = true }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !state.saving && !state.saveFailed,
-                ) { Text("대결하기") }
+            Box(Modifier.fillMaxSize().padding(24.dp)) {
+                Text("POSE BEAT", Modifier.align(Alignment.TopStart), style = MaterialTheme.typography.headlineMedium)
                 TextButton(
                     onClick = { nav.navigate("record") { launchSingleTop = true } },
+                    modifier = Modifier.align(Alignment.TopEnd),
                     enabled = !state.saving,
-                ) { Text("운동 기록") }
+                ) { Text("기록") }
+                Column(
+                    Modifier.align(Alignment.Center).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(40.dp),
+                ) {
+                    Button(
+                        onClick = {
+                            if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
+                                nav.navigate(SELECT_ROUTE) { launchSingleTop = true }
+                            }
+                        },
+                        modifier = Modifier.size(200.dp),
+                        enabled = !state.saving && !state.saveFailed,
+                        shape = CircleShape,
+                    ) { Text("운동 시작", style = MaterialTheme.typography.headlineSmall) }
+                    OutlinedButton(
+                        onClick = {
+                            if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
+                                nav.navigate(BATTLE_ROUTE) { launchSingleTop = true }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(0.7f).height(56.dp),
+                        enabled = !state.saving && !state.saveFailed,
+                    ) { Text("1:1 대결하기", style = MaterialTheme.typography.titleMedium) }
+                }
             }
         }
         composable(SELECT_ROUTE) {
