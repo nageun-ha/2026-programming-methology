@@ -50,7 +50,8 @@ object UserChartCodec {
     /** 공유 한 건의 최대 길이(자). 보안 규칙(database.rules.json의 charts)과 같은 값이어야 한다. */
     const val MAX_JSON = 8000
 
-    private const val ID_PREFIX = "my_"
+    /** 내 채보 id의 앞부분. 루틴 공유 때 이것으로 내 채보를 알아본다. */
+    const val ID_PREFIX = "my_"
 
     /** "my_" + 소문자 6자. 루틴 공유 규칙([a-z_])에도 맞는다. */
     fun newId(random: Random = Random.Default): String = ID_PREFIX + String(CharArray(6) { 'a' + random.nextInt(26) })

@@ -5,11 +5,13 @@ import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ChartItem
 import com.example.prm_project.model.Joint
 import com.example.prm_project.model.TargetPose
+import com.example.prm_project.routine.Routine
 import com.example.prm_project.routine.RoutineCodes
 import java.io.File
 import kotlin.random.Random
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,5 +75,16 @@ class UserChartCodecTest {
         assertTrue(data.contains("length <= ${UserChartCodec.MAX_JSON}"))
         val encoded = UserChartCodec.encode(chart).toString()
         assertTrue(encoded.startsWith("{") && encoded.contains("\"v\":1"))
+
+        // 루틴의 채보 목록: 기본 채보 id, 내 채보 id, 내 채보 자리 "code:코드"를 10개까지 받는다.
+        val routines = JSONObject(File("../database.rules.json").readText()).getJSONObject("rules").getJSONObject("routines").getJSONObject("\$code")
+        assertEquals(write, routines.getString(".write")) // 루틴·채보 코드 형식이 같다(한 입력창에서 받음)
+        val charts = Regex(routines.getJSONObject("charts").getString(".validate").substringAfter("matches(/").substringBefore("/)"))
+        val code = Routine.CODE_PREFIX + RoutineCodes.new(Random(1))
+        assertTrue(charts.matches(listOf("demo", code, UserChartCodec.newId(Random(2))).joinToString(",")))
+        assertTrue(charts.matches(List(Routine.MAX_STEPS) { code }.joinToString(",")))
+        assertFalse(charts.matches(List(Routine.MAX_STEPS + 1) { code }.joinToString(",")))
+        assertFalse(charts.matches("code:abc234"))
+        assertFalse(charts.matches("code:ABC23"))
     }
 }

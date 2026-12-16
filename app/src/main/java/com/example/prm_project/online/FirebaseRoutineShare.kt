@@ -16,6 +16,11 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 
 /**
+ * 루틴·채보 코드는 한 입력창(코드로 가져오기)에서 함께 받으므로, 새 코드가 다른 쪽([node])에 이미 있으면 쓰지 않는다.
+ */
+internal suspend fun FirebaseDatabase.codeTaken(node: String, code: String): Boolean = getReference(node).child(code).get().await().exists()
+
+/**
  * `routines/{코드}`에 루틴을 올리고 받는다. 코드는 한 번 쓰면 바뀌지 않는다(보안 규칙이 덮어쓰기를 막는다).
  * 코드가 이미 쓰이고 있으면 새 코드로 몇 번 더 시도한다.
  */
@@ -28,6 +33,7 @@ class FirebaseRoutineShare(
         val uid = auth.currentUser?.uid ?: timed { checkNotNull(auth.signInAnonymously().await().user).uid }
         repeat(ATTEMPTS) {
             val code = RoutineCodes.new()
+            if (timed { db.codeTaken(CHARTS_NODE, code) }) return@repeat
             val value = mapOf(
                 NAME to Routine.cleanName(routine.name),
                 CHARTS to routine.chartIds.joinToString(","),
@@ -44,7 +50,7 @@ class FirebaseRoutineShare(
         if (!RoutineCodes.isValid(normalized)) return@call ShareResult.Failed(ShareError.INVALID_CODE)
         if (auth.currentUser == null) timed { auth.signInAnonymously().await() }
         val snapshot = timed { db.getReference(ROUTINES).child(normalized).get().await() }
-        val charts = Routine.parseCharts(snapshot.child(CHARTS).getValue(String::class.java).orEmpty())
+        val charts = Routine.parseSharedCharts(snapshot.child(CHARTS).getValue(String::class.java).orEmpty())
         if (!snapshot.exists() || charts.isEmpty()) return@call ShareResult.Failed(ShareError.NOT_FOUND)
         val name = Routine.cleanName(snapshot.child(NAME).getValue(String::class.java).orEmpty()).ifBlank { "받은 루틴" }
         ShareResult.Done(Routine(id = "", name = name, chartIds = charts, shareCode = normalized))
@@ -72,6 +78,7 @@ class FirebaseRoutineShare(
 
     private companion object {
         const val ROUTINES = "routines"
+        const val CHARTS_NODE = "charts"
         const val NAME = "name"
         const val CHARTS = "charts"
         const val ATTEMPTS = 3
