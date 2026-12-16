@@ -1,9 +1,11 @@
 package com.example.prm_project.ui.battle
 
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -11,15 +13,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,12 +33,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.prm_project.R
 import com.example.prm_project.battle.BattlePhase
 import com.example.prm_project.battle.BattleState
 import com.example.prm_project.battle.MatchOutcome
@@ -60,13 +68,32 @@ fun BattleLobby(
         Spacer(Modifier.weight(1f))
         // 친구와 하는 대결이 주 기능이라 방 만들기·들어가기를 같은 크기로 크게 둔다
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            listOf("방\n만들기" to onCreateRoom, "방\n들어가기" to onJoinRoom).forEach { (label, onClick) ->
+            val roomActions = listOf(
+                Triple("방 만들기", R.drawable.ic_door_add, onCreateRoom),
+                Triple("방 들어가기", R.drawable.ic_door_enter, onJoinRoom),
+            )
+            roomActions.forEach { (label, iconRes, onClick) ->
                 Button(
                     onClick = onClick,
                     enabled = startEnabled,
                     modifier = Modifier.weight(1f).aspectRatio(1f),
                     shape = RoundedCornerShape(24.dp),
-                ) { Text(label, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center) }
+                    contentPadding = PaddingValues(12.dp),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(40.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             }
         }
         OutlinedButton(
@@ -76,6 +103,8 @@ fun BattleLobby(
             // M3 기본 테두리(outlineVariant)는 어두운 배경에서 보이지 않아 밝은 테두리를 직접 준다
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
+            Icon(painterResource(R.drawable.ic_robot), contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
             Text("AI와 대결", style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.weight(1f))
@@ -213,7 +242,25 @@ fun RoomWaitingScreen(name: String, password: String, onCancel: () -> Unit, modi
         Text("비밀번호 $password", style = MaterialTheme.typography.titleLarge)
         Text("상대가 방 이름과 비밀번호를 입력하면 시작해요", style = MaterialTheme.typography.bodyMedium)
         CircularProgressIndicator()
-        TextButton(onClick = onCancel) { Text("나가기") }
+        OutlinedButton(
+            onClick = onCancel,
+            modifier = Modifier.size(136.dp),
+            shape = RoundedCornerShape(24.dp),
+            contentPadding = PaddingValues(12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_door_exit), contentDescription = null, modifier = Modifier.size(34.dp))
+                Text("방 나가기", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -310,9 +357,19 @@ private fun BattleWaitingPreview() = Prm_projectTheme {
 @Composable
 private fun BattleHudPreview() = Prm_projectTheme { BattleHud(PreviewState.copy(connectionLost = true), "AI") }
 
-@Preview(widthDp = 360, heightDp = 640)
+@Preview(name = "Lobby Dark", widthDp = 360, heightDp = 640, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun RoomWaitingPreview() = Prm_projectTheme { RoomWaitingScreen("우리반", "4839", {}) }
+private fun BattleLobbyPreview() = Prm_projectTheme(darkTheme = true) {
+    Surface {
+        BattleLobby(true, {}, {}, {}, {}, showDebug = true, useFakeExercise = false, onUseFakeExercise = {}, FakeGradeOrder.entries.first(), {})
+    }
+}
+
+@Preview(name = "Waiting Dark", widthDp = 360, heightDp = 640, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RoomWaitingPreview() = Prm_projectTheme(darkTheme = true) {
+    Surface { RoomWaitingScreen("우리반", "4839", {}) }
+}
 
 @Preview(widthDp = 360, heightDp = 640)
 @Composable
