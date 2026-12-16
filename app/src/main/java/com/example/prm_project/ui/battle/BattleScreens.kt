@@ -1,5 +1,6 @@
 package com.example.prm_project.ui.battle
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -68,7 +69,13 @@ fun BattleLobby(
                 ) { Text(label, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center) }
             }
         }
-        OutlinedButton(onClick = onAiMatch, enabled = startEnabled, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        OutlinedButton(
+            onClick = onAiMatch,
+            enabled = startEnabled,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            // M3 기본 테두리(outlineVariant)는 어두운 배경에서 보이지 않아 밝은 테두리를 직접 준다
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
             Text("AI와 대결", style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.weight(1f))

@@ -30,7 +30,7 @@ fun ChartSelectScreen(
     onSelect: (String) -> Unit,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    title: String = "무엇을 할까요?",
+    title: String = "운동",
     backLabel: String = "홈",
     header: @Composable ColumnScope.() -> Unit = {},
 ) {

@@ -37,7 +37,7 @@ fun PoseComparePanel(frames: Flow<PoseFrame>, targetBones: Map<Bone, Float>?, ta
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
     val border = if (targetNow) colors.primary else colors.outline
-    Box(modifier.padding(horizontal = 12.dp, vertical = 8.dp).background(colors.surfaceVariant, shape).border(1.5.dp, border, shape)) {
+    Box(modifier.padding(horizontal = 12.dp, vertical = 8.dp).background(colors.surfaceContainerHighest, shape).border(1.5.dp, border, shape)) {
         // 모범(굵게) 위에 내 자세(가늘게)를 같은 엉덩이 기준으로 겹친다. 투명도는 그림 전체에 한 번만 준다.
         targetBones?.let { Stick(it, colors.onSurface, 0.8f, if (targetNow) 1f else 0.4f) }
         userBones?.let { Stick(it, USER_STICK, 0.4f, if (detected) 1f else 0.35f) }
