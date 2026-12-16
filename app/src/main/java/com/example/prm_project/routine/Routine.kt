@@ -1,6 +1,6 @@
 package com.example.prm_project.routine
 
-import com.example.prm_project.judge.CHART_OPTIONS
+import com.example.prm_project.judge.allChartOptions
 import com.example.prm_project.judge.chartOption
 import kotlin.random.Random
 
@@ -27,9 +27,9 @@ data class Routine(
         fun cleanName(name: String): String =
             name.replace(Regex("[\\t\\r\\n]"), " ").trim().take(NAME_MAX)
 
-        /** 쉼표로 이은 채보 id를 읽는다. 모르는 id는 버리고 [MAX_STEPS]개까지만 쓴다. */
+        /** 쉼표로 이은 채보 id를 읽는다. 모르는 id(이 기기에 없는 내 채보 포함)는 버리고 [MAX_STEPS]개까지만 쓴다. */
         fun parseCharts(text: String): List<String> =
-            text.split(',').filter { id -> CHART_OPTIONS.any { it.id == id } }.take(MAX_STEPS)
+            text.split(',').filter { id -> allChartOptions().any { it.id == id } }.take(MAX_STEPS)
     }
 }
 

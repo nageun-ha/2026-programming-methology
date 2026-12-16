@@ -23,7 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.prm_project.judge.FakeExerciseSession
 import com.example.prm_project.judge.FramingHint
-import com.example.prm_project.judge.TARGET_POSES
+import com.example.prm_project.judge.allPoses
 import com.example.prm_project.model.*
 import com.example.prm_project.pose.FakePoseSource
 import com.example.prm_project.ui.theme.LocalGradeColors
@@ -126,7 +126,7 @@ fun ExerciseLayout(
     showCombo: Boolean = true,
     poseFrames: Flow<PoseFrame>? = null,
 ) {
-    val poseMap = remember { TARGET_POSES.associateBy { it.id } }
+    val poseMap = remember { allPoses() }
     val isRest = state.phase == ExercisePhase.REST
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(Modifier.fillMaxWidth().weight(0.45f)) {

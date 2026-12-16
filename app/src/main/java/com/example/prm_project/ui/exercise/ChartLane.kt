@@ -18,7 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import com.example.prm_project.judge.TARGET_POSES
+import com.example.prm_project.judge.allPoses
 import com.example.prm_project.model.*
 import kotlin.math.*
 
@@ -86,9 +86,9 @@ internal fun displayOffset(startBeat: Int, endBeat: Int, nowBeats: Float): Float
 internal fun cardAlpha(endBeat: Int, nowBeats: Float, isLast: Boolean): Float =
     if (isLast) 1f else (endBeat - nowBeats).coerceIn(0f, 1f)
 
-/** 목표 자세(#55)의 boneDirections를 우선 쓰고, 가짜 세션용(fake_*)만 기본값으로 둔다. */
+/** 목표 자세(#55, 내 채보 자세 포함)의 boneDirections를 우선 쓰고, 가짜 세션용(fake_*)만 기본값으로 둔다. */
 internal fun defaultBones(poseId: String?): Map<Bone, Float> =
-    TARGET_POSES.firstOrNull { it.id == poseId }?.boneDirections ?: when (poseId) {
+    allPoses()[poseId]?.boneDirections ?: when (poseId) {
         "fake_a" -> standingBones(la = -90f, lf = -90f)
         "fake_b" -> standingBones(la = -120f, lf = -120f, ra = -60f, rf = -60f, lt = 115f, ls = 115f, rt = 65f, rs = 65f)
         "fake_c" -> standingBones(la = 180f, lf = 180f, ra = 0f, rf = 0f)
