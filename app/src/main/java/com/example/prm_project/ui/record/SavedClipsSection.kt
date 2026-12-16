@@ -61,7 +61,6 @@ fun SavedClipsSection(modifier: Modifier = Modifier) {
         } ?: value.orEmpty()
     }
     Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("저장한 클립", style = MaterialTheme.typography.titleMedium)
         val list = clips
         when {
             list == null -> Text("클립을 불러오는 중")

@@ -2,6 +2,7 @@ package com.example.prm_project.ui.routine
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -48,12 +49,8 @@ import com.example.prm_project.ui.theme.Prm_projectTheme
 fun ColumnScope.RoutineSection(routines: RoutineViewModel, onStart: (Routine) -> Unit, onCreate: () -> Unit) {
     var importing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    Text("내 루틴", style = MaterialTheme.typography.titleMedium)
-    if (routines.routines.isEmpty()) {
-        Text("채보를 원하는 순서로 이어 하는 루틴을 만들어 보세요.", style = MaterialTheme.typography.bodyMedium)
-    }
     routines.routines.forEach { routine ->
-        Card(onClick = { onStart(routine) }, modifier = Modifier.fillMaxWidth()) {
+        Card(onClick = { onStart(routine) }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
             Column(Modifier.padding(start = 20.dp, top = 16.dp, end = 8.dp, bottom = 4.dp)) {
                 Text(routine.name, style = MaterialTheme.typography.titleLarge)
                 Text(routine.summary, style = MaterialTheme.typography.bodyMedium)

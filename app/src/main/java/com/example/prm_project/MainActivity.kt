@@ -71,7 +71,8 @@ class MainActivity : ComponentActivity() {
             val repository = remember {
                 RecordRepository(RecordDatabase.getInstance(applicationContext).exerciseRecordDao())
             }
-            Prm_projectTheme {
+            // 시안(#8)과 발표 덱에 맞춰 어두운 테마(검정 + 라임)로 고정한다
+            Prm_projectTheme(darkTheme = true) {
                 Scaffold { padding ->
                     WorkoutNavigation(
                         repository = repository,

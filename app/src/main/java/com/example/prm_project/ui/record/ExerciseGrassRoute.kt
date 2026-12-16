@@ -2,7 +2,11 @@ package com.example.prm_project.ui.record
 
 import android.util.Log
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -52,10 +56,26 @@ fun ExerciseGrassRoute(
         }
         else -> {
             val records = state.getOrThrow()
-            Column(modifier.verticalScroll(rememberScrollState())) {
-                ExerciseGrassScreen(from, today, dailyLevels(records, from, today))
-                MonthlyBarsScreen(month, monthlyBars(records, month))
-                SavedClipsSection()
+            // 세 기록을 길게 이어 붙이지 않고, 같은 화면 안에서 하나씩 바꿔 본다(Material 3 세그먼트 버튼)
+            var tab by rememberSaveable { mutableIntStateOf(0) }
+            val tabs = listOf("잔디", "월별", "클립")
+            Column(modifier) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                    tabs.forEachIndexed { index, label ->
+                        SegmentedButton(
+                            selected = tab == index,
+                            onClick = { tab = index },
+                            shape = SegmentedButtonDefaults.itemShape(index, tabs.size),
+                        ) { Text(label) }
+                    }
+                }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    when (tab) {
+                        0 -> ExerciseGrassScreen(from, today, dailyLevels(records, from, today))
+                        1 -> MonthlyBarsScreen(month, monthlyBars(records, month))
+                        else -> SavedClipsSection()
+                    }
+                }
             }
         }
     }

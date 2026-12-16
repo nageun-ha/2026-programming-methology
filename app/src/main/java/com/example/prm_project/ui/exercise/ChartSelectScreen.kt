@@ -1,5 +1,6 @@
 package com.example.prm_project.ui.exercise
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -27,9 +28,9 @@ import com.example.prm_project.ui.theme.Prm_projectTheme
 @Composable
 fun ChartSelectScreen(
     onSelect: (String) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    title: String = "무엇을 할까요?",
+    title: String = "운동",
     backLabel: String = "홈",
     header: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -40,13 +41,13 @@ fun ChartSelectScreen(
         Text(title, style = MaterialTheme.typography.headlineMedium)
         header()
         CHART_OPTIONS.forEach { option -> ChartCard(option) { onSelect(option.id) } }
-        TextButton(onClick = onBack) { Text(backLabel) }
+        if (onBack != null) TextButton(onClick = onBack) { Text(backLabel) }
     }
 }
 
 @Composable
 private fun ChartCard(option: ChartOption, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(option.title, style = MaterialTheme.typography.titleLarge)
             Text(option.description, style = MaterialTheme.typography.bodyMedium)

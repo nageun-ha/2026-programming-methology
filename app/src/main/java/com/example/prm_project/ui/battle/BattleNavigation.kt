@@ -123,7 +123,7 @@ fun NavGraphBuilder.battleRoutes(
                 }
             },
             onBack = { nav.popBackStack(BATTLE_ROUTE, inclusive = false) },
-            title = if (toAi) "AI와 무엇을 할까요?" else "방에서 무엇을 할까요?",
+            title = if (toAi) "AI와 대결" else "방 만들기",
             backLabel = "뒤로",
         )
     }
