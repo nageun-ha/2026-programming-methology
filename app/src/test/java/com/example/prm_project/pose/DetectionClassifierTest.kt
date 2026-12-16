@@ -140,6 +140,29 @@ class DetectionClassifierTest {
     }
 
     @Test
+    fun `발목만 아래로 잘리면 정상 감지이고 아래쪽 잘림 정도도 오르지 않는다`() {
+        val kneeLevel = body() + mapOf(
+            Joint.LEFT_KNEE to Landmark(0.45f, 0.93f, 0.9f),
+            Joint.LEFT_ANKLE to Landmark(0.45f, 1.25f, 0.1f),
+            Joint.RIGHT_ANKLE to Landmark(0.55f, 1.25f, 0.1f),
+        )
+        val result = feed(kneeLevel)
+
+        assertEquals(DETECTED, result.state)
+        assertEquals(0f, result.edge.bottom)
+        assertEquals(setOf(Joint.LEFT_ANKLE, Joint.RIGHT_ANKLE), result.outOfFrame) // 판정은 무릎 각도만 뺀다
+        assertTrue(Joint.LEFT_KNEE in result.landmarks)
+    }
+
+    @Test
+    fun `무릎이 아래로 잘리면 여전히 사용자 원인`() {
+        val result = feed(body() + (Joint.LEFT_KNEE to Landmark(0.45f, 1.1f, 0.1f)))
+
+        assertEquals(USER_CAUSED_LOSS, result.state)
+        assertEquals(1f, result.edge.bottom)
+    }
+
+    @Test
     fun `시각이 뒤로 가면 사용자 원인`() {
         classifier.classify(body(), 10000)
         assertEquals(SOFTWARE_LOSS, classifier.classify(emptyMap(), 10033).state)

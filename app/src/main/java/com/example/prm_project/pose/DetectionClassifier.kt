@@ -4,6 +4,7 @@ import com.example.prm_project.model.DetectionState
 import com.example.prm_project.model.EdgeWarning
 import com.example.prm_project.model.Joint
 import com.example.prm_project.model.Landmark
+import com.example.prm_project.pose.DetectionThresholds.CROPPABLE_JOINTS
 import com.example.prm_project.pose.DetectionThresholds.EDGE_MARGIN
 import com.example.prm_project.pose.DetectionThresholds.MIN_LIKELIHOOD
 import com.example.prm_project.pose.DetectionThresholds.OUT_MARGIN
@@ -25,6 +26,12 @@ object DetectionThresholds {
 
     /** 가운데서 사라진 뒤 이 시간까지는 소프트웨어 원인으로 보고 직전 좌표를 유지한다. 넘으면 사용자 원인이다. */
     const val SOFTWARE_LOSS_MAX_MS = 1000L
+
+    /**
+     * 화면 밖으로 잘려도 이탈로 보지 않는 관절. 폰을 세워 두면 무릎 아래가 자주 잘리므로 무릎까지만 보여도 정상 감지로 본다.
+     * 잘린 발목은 [Classification.outOfFrame]에는 그대로 넣어 판정에서 그 각도만 빼게 한다.
+     */
+    val CROPPABLE_JOINTS = setOf(Joint.LEFT_ANKLE, Joint.RIGHT_ANKLE)
 }
 
 /** [DetectionClassifier.classify] 결과. 같은 이름의 [com.example.prm_project.model.PoseFrame] 필드에 그대로 넣는다. */
@@ -46,7 +53,8 @@ data class Classification(
  * | 상황 | 상태 | 내보내는 관절 |
  * |---|---|---|
  * | 확실히 화면 밖(경계 + [OUT_MARGIN] 넘음)인 관절 없음 | DETECTED | 잡힌 관절 |
- * | 일부 관절이 확실히 화면 밖 (전신이 안 나옴) | USER_CAUSED_LOSS | 화면 안 관절 |
+ * | 발목([CROPPABLE_JOINTS])만 확실히 화면 밖 (무릎까지 나옴) | DETECTED | 화면 안 관절 |
+ * | 그 밖의 관절이 확실히 화면 밖 | USER_CAUSED_LOSS | 화면 안 관절 |
  * | 잡힌 관절 없음, 관절이 확실히 화면 밖이거나 직전에 좌우 가장자리에 닿아 있었음 | USER_CAUSED_LOSS | 없음 |
  * | 잡힌 관절 없음, 가운데서 사라진 지 [SOFTWARE_LOSS_MAX_MS] 이내 | SOFTWARE_LOSS | 직전 관절 (깜빡임 방지) |
  * | 잡힌 관절 없음, 그 시간을 넘김 또는 시각이 뒤로 감 | USER_CAUSED_LOSS | 없음 |
@@ -59,7 +67,9 @@ class DetectionClassifier {
 
     fun classify(raw: Map<Joint, Landmark>, timestampMs: Long): Classification {
         val result = decide(raw, timestampMs)
-        if (raw.isNotEmpty()) lastEdge = edgeWarning(raw.values)
+        // 잘려도 되는 발목은 가장자리 안내에서도 뺀다. 넣으면 발목이 아래로 잘릴 때마다 "뒤로 가 주세요"가 뜬다.
+        val required = raw.filterKeys { it !in CROPPABLE_JOINTS }
+        if (required.isNotEmpty()) lastEdge = edgeWarning(required.values)
         return result.copy(
             outOfFrame = raw.filterValues { !it.isInside() }.keys,
             lowConfidence = raw.filterValues { it.isInside() && it.likelihood < MIN_LIKELIHOOD }.keys,
@@ -68,8 +78,8 @@ class DetectionClassifier {
     }
 
     private fun decide(raw: Map<Joint, Landmark>, timestampMs: Long): Classification {
-        // 화면 밖 관절은 신뢰도가 낮게 나오므로 신뢰도와 상관없이 raw로 본다
-        val partlyOut = raw.values.any { it.isClearlyOut() }
+        // 화면 밖 관절은 신뢰도가 낮게 나오므로 신뢰도와 상관없이 raw로 본다. 잘려도 되는 발목은 빼고 본다.
+        val partlyOut = raw.any { (joint, point) -> joint !in CROPPABLE_JOINTS && point.isClearlyOut() }
         val confident = raw.filterValues { it.likelihood >= MIN_LIKELIHOOD }
         if (confident.isEmpty()) return lost(timestampMs, wentOut = partlyOut)
 

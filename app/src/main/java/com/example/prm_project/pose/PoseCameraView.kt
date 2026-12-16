@@ -54,7 +54,7 @@ fun PoseCameraView(
 }
 
 @Composable
-private fun SkeletonOverlay(
+internal fun SkeletonOverlay(
     frame: PoseFrame,
     guideDirections: Map<Bone, Float>?,
     builder: GuidePoseBuilder,
@@ -78,6 +78,15 @@ private fun SkeletonOverlay(
         val points = frame.landmarks.mapValues { (_, it) -> fit.toView(it.x, it.y) }
         val alpha = if (frame.detection == DetectionState.DETECTED) 1f else 0.3f
         drawSkeleton(points, USER_COLOR.copy(alpha = alpha))
+        // 추정 발목: 무릎에서 이어 흐리게 그린다. 영상 아래 바깥으로 나가면 영상 영역에서 자른다.
+        if (frame.estimated.isNotEmpty()) {
+            val topLeft = fit.toView(0f, 0f)
+            val bottomRight = fit.toView(1f, 1f)
+            clipRect(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y) {
+                val legs = points.filterKeys { it == Joint.LEFT_KNEE || it == Joint.RIGHT_KNEE } + frame.estimated.mapValues { (_, it) -> fit.toView(it.x, it.y) }
+                drawSkeleton(legs, USER_COLOR.copy(alpha = alpha * ESTIMATED_ALPHA))
+            }
+        }
     }
 }
 
@@ -94,6 +103,7 @@ internal fun DrawScope.drawSkeleton(points: Map<Joint, Offset>, color: Color, st
 
 private val USER_COLOR = Color(0xFF00E676)
 private val GUIDE_COLOR = Color.White.copy(alpha = 0.6f)
+private const val ESTIMATED_ALPHA = 0.45f
 
 internal val BONES = listOf(
     Joint.LEFT_SHOULDER to Joint.RIGHT_SHOULDER,

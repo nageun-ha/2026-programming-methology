@@ -26,6 +26,8 @@ data class Landmark(val x: Float, val y: Float, val likelihood: Float)
  *   경계를 넘은 정도가 작으면(추정 흔들림 범위) [detection]은 DETECTED로 남는다.
  * @property lowConfidence 이번 프레임에서 화면 안에 있지만 신뢰도가 기준 미만인 관절(가려짐·어두움). [landmarks]에는 없다.
  * @property edge 방향별 화면 잘림 정도(#50)
+ * @property estimated 화면 표시용 추정 관절(지금은 안 잡힌 발목). 실제로 본 점이 아니므로 판정·각도 계산에 쓰지 않는다.
+ *   [landmarks]와 겹치지 않고, 화면(0~1) 밖일 수 있다.
  */
 data class PoseFrame(
     val landmarks: Map<Joint, Landmark>,
@@ -36,6 +38,7 @@ data class PoseFrame(
     val outOfFrame: Set<Joint> = emptySet(),
     val lowConfidence: Set<Joint> = emptySet(),
     val edge: EdgeWarning = EdgeWarning.NONE,
+    val estimated: Map<Joint, Landmark> = emptyMap(),
 )
 
 /**

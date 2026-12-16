@@ -33,7 +33,8 @@ fun PoseComparePanel(frames: Flow<PoseFrame>, targetBones: Map<Bone, Float>?, ta
     val frame by frames.collectAsStateWithLifecycle(initialValue = null)
     var userBones by remember { mutableStateOf<Map<Bone, Float>?>(null) }
     val detected = frame?.detection == DetectionState.DETECTED
-    LaunchedEffect(frame) { frame?.takeIf { detected }?.let { userBones = boneDirections(it) } }
+    // 그림에만 쓰므로 추정 발목까지 넣어 정강이가 끊기지 않게 한다
+    LaunchedEffect(frame) { frame?.takeIf { detected }?.let { userBones = boneDirections(it.copy(landmarks = it.landmarks + it.estimated)) } }
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
     val border = if (targetNow) colors.primary else colors.outline

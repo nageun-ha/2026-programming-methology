@@ -1,0 +1,38 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && data.child('hostUid').val() === auth.uid && data.child('status').val() === 'waiting' && !newData.exists()",
+        "hostUid": {
+          ".write": "auth != null && !data.exists() && newData.val() === auth.uid && $code.matches(/^[0-9][0-9][0-9][0-9][0-9][0-9]$/)"
+        },
+        "guestUid": {
+          ".write": "auth != null && !data.exists() && newData.val() === auth.uid && data.parent().child('status').val() === 'waiting' && data.parent().child('hostUid').val() !== auth.uid"
+        },
+        "createdAt": {
+          ".write": "auth != null && !data.exists() && newData.parent().child('hostUid').val() === auth.uid",
+          ".validate": "newData.isNumber()"
+        },
+        "status": {
+          ".write": "auth != null && ((!data.exists() && newData.val() === 'waiting' && newData.parent().child('hostUid').val() === auth.uid) || (data.val() === 'waiting' && newData.val() === 'playing' && data.parent().child('hostUid').val() === auth.uid && data.parent().child('guestUid').exists()) || (data.val() === 'playing' && newData.val() === 'finished' && (data.parent().child('hostUid').val() === auth.uid || data.parent().child('guestUid').val() === auth.uid)))"
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && data.parent().parent().child('status').val() !== 'finished' && (newData.parent().parent().child('hostUid').val() === auth.uid || newData.parent().parent().child('guestUid').val() === auth.uid)",
+            "ready": { ".validate": "newData.isBoolean()" },
+            "connected": { ".validate": "newData.isBoolean()" },
+            "finished": { ".validate": "newData.isBoolean()" },
+            "score": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "combo": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "beatIndex": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
