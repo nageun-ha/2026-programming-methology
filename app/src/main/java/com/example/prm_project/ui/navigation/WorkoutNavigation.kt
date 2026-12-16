@@ -242,8 +242,11 @@ fun WorkoutNavigation(
         battleRoutes(nav, battle, state, repository, battleCamera, home)
         composable("record") {
             Column {
+                Row(Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = home) { Text("←", style = MaterialTheme.typography.titleLarge) }
+                    Text("운동 기록", style = MaterialTheme.typography.headlineSmall)
+                }
                 Column(Modifier.weight(1f)) { records() }
-                TextButton(onClick = home) { Text("홈") }
             }
         }
     }

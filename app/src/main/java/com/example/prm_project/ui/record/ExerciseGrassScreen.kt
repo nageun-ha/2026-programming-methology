@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.example.prm_project.ui.theme.Prm_projectTheme
 import java.time.LocalDate
@@ -48,13 +50,14 @@ fun ExerciseGrassScreen(
     val labelSizePx = weekdays.maxOf { label ->
         textMeasurer.measure(label, weekdayStyle).size.let { maxOf(it.width, it.height) }
     }
-    val cellSize = maxOf(20.dp, with(LocalDensity.current) { labelSizePx.toDp() } + 4.dp)
-    Column(
-        modifier = modifier.padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text("운동 잔디", style = MaterialTheme.typography.headlineMedium)
-        Text("${dateFormat.format(from)} ~ ${dateFormat.format(to)}")
+    val minCell = maxOf(20.dp, with(LocalDensity.current) { labelSizePx.toDp() } + 4.dp)
+    val weeks = ((end - firstMonday) / 7 + 1).toInt()
+    BoxWithConstraints(modifier.padding(24.dp)) {
+    // 칸을 화면 폭에 맞춰 키운다(요일 칸 + 주 수만큼의 칸, 칸 사이 4dp, 요일 칸 뒤 8dp). 너무 커지지 않게 40dp 까지.
+    val fitted = (maxWidth - 8.dp - 4.dp * weeks) / (weeks + 1)
+    val cellSize = fitted.coerceIn(minCell, 40.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("${dateFormat.format(from)} ~ ${dateFormat.format(to)}", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 weekdays.forEach { label ->
@@ -89,6 +92,7 @@ fun ExerciseGrassScreen(
                 }
             }
         }
+    }
     }
 }
 /** 가짜 60일 기록으로 날짜 칸의 배치를 확인한다. */

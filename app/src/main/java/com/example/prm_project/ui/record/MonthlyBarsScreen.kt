@@ -40,8 +40,7 @@ fun MonthlyBarsScreen(
         modifier = modifier.padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("월별 운동 기록", style = MaterialTheme.typography.headlineMedium)
-        Text("${month.year}년 ${month.monthValue}월")
+        Text("${month.year}년 ${month.monthValue}월", style = MaterialTheme.typography.titleMedium)
         Text("운동 시간", style = MaterialTheme.typography.titleMedium)
         if (maximum == 0L) {
             Text("이번 달 운동 기록 없음")
