@@ -162,7 +162,8 @@ class CameraPoseHolder(application: Application) : AndroidViewModel(application)
     fun recordClip(session: ExerciseSession): ExerciseSession {
         clipJob?.cancel()
         clip?.close()
-        val recorder = ClipRecorder(File(getApplication<Application>().cacheDir, "clips/workout.mp4")).also { clip = it }
+        val recorder = ClipRecorder(File(getApplication<Application>().cacheDir, "clips/${java.util.UUID.randomUUID()}.mp4"))
+        clip = recorder
         source.onCameraFrame = recorder::offer
         clipJob = viewModelScope.launch {
             launch { source.frames.collect { recorder.pose = it } }

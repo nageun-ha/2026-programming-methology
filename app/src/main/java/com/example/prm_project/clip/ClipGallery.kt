@@ -20,21 +20,40 @@ sealed interface ClipStatus {
     /** 운동이 끝나 파일을 닫는 중이다. */
     data object Finishing : ClipStatus
 
-    /** 앱 캐시에 있는 클립. 저장하지 않으면 다음 운동 녹화가 지운다. */
+    /** 앱 캐시에 있는 해당 운동의 클립. */
     data class Ready(val file: File) : ClipStatus
 }
 
 /** 마지막으로 녹화한 클립. [ClipRecorder]가 바꾸고 결과 화면이 읽는다. */
-object LatestClip {
+object LatestClip : ClipSessionState()
+
+/** 현재 녹화 세션만 결과 상태를 바꿀 수 있도록 한다. */
+open class ClipSessionState {
     private val _status = MutableStateFlow<ClipStatus>(ClipStatus.None)
     val status: StateFlow<ClipStatus> = _status
+    private var current: File? = null
 
-    internal fun update(status: ClipStatus) {
+    /** 새 녹화 파일을 현재 세션에 연결한다. */
+    @Synchronized
+    internal fun begin(file: File) {
+        current = file
+        _status.value = ClipStatus.None
+    }
+
+    /** 현재 세션의 상태를 반영했는지 반환한다. */
+    @Synchronized
+    internal fun update(file: File, status: ClipStatus): Boolean {
+        if (current != file) return false
         _status.value = status
+        return true
     }
 
     /** 새 운동을 시작할 때 부른다. 카메라 없이 하는 운동(디버그 가짜 대결)에 이전 운동 클립이 뜨지 않게 한다. */
-    fun reset() = update(ClipStatus.None)
+    @Synchronized
+    fun reset() {
+        current = null
+        _status.value = ClipStatus.None
+    }
 }
 
 private const val MIME = "video/mp4"

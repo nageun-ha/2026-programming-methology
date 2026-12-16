@@ -55,6 +55,10 @@ object ClipOpponent {
  * [LatestClip]에 알린다. [close]는 [stop] 없이 부르면(운동을 그만두면) 녹화한 파일을 지운다.
  */
 class ClipRecorder(private val file: File) : AutoCloseable {
+    init {
+        LatestClip.begin(file)
+    }
+
     @Volatile var pose: PoseFrame? = null
     @Volatile var state: ExerciseState? = null
 
@@ -71,13 +75,13 @@ class ClipRecorder(private val file: File) : AutoCloseable {
     private var opponentAtMs = 0L
 
     /** 녹화를 시작한다. 두 번째부터는 무시한다. */
+    @Synchronized
     fun start() {
         if (executor.isShutdown || !started.compareAndSet(false, true)) return
-        LatestClip.update(ClipStatus.None)
-        executor.execute { file.delete() }
     }
 
     /** 카메라 분석 스레드에서 똑바로 돌린 프레임을 넘긴다. 초당 [FPS]장까지만 그린다. */
+    @Synchronized
     fun offer(camera: Bitmap) {
         val now = SystemClock.elapsedRealtime()
         if (!started.get() || ended.get() || now - lastOfferMs < 1000 / FPS) return
@@ -96,9 +100,11 @@ class ClipRecorder(private val file: File) : AutoCloseable {
     }
 
     /** 녹화를 마치고 파일을 닫는다. 닫히면 [LatestClip]이 [ClipStatus.Ready]가 된다. */
+    @Synchronized
     fun stop() = end(keep = true)
 
     /** 녹화 중이었다면 파일을 지우고 스레드를 정리한다. */
+    @Synchronized
     override fun close() {
         end(keep = false)
         executor.shutdown()
@@ -107,15 +113,13 @@ class ClipRecorder(private val file: File) : AutoCloseable {
     private fun end(keep: Boolean) {
         if (!started.get() || !finished.compareAndSet(false, true)) return
         ended.set(true)
-        if (keep) LatestClip.update(ClipStatus.Finishing)
+        if (keep) LatestClip.update(file, ClipStatus.Finishing)
         executor.execute {
             val written = runCatching { encoder?.finish() != null }.onFailure { Log.e(TAG, "closing clip failed", it) }
             encoder = null
-            if (keep && written.getOrDefault(false)) {
-                LatestClip.update(ClipStatus.Ready(file))
-            } else {
+            if (!(keep && written.getOrDefault(false) && LatestClip.update(file, ClipStatus.Ready(file)))) {
                 file.delete()
-                if (keep) LatestClip.update(ClipStatus.None)
+                if (keep && !written.getOrDefault(false)) LatestClip.update(file, ClipStatus.None)
             }
         }
     }
