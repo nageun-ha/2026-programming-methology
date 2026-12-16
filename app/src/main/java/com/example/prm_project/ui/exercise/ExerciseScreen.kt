@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.flowOf
  * - [showCombo]: false면 [ExerciseState.combo] 표시를 숨긴다.
  *
  * [poseFrames]가 있으면 채보를 위로 올리고 모범 자세 위에 내 자세를 겹쳐 보여 준다([PoseComparePanel]).
+ * 내 자세는 [poseFrames] 대신 채보를 따라 하는 [ExerciseViewModel.followFrames]로 그린다.
  */
 @Composable
 fun ExerciseScreen(
@@ -100,7 +101,8 @@ fun ExerciseScreen(
         readyWaitingMessage = readyWaitingMessage,
         hud = hud,
         showCombo = showCombo,
-        poseFrames = poseFrames,
+        // 하단 "나"는 카메라 좌표 대신 채보를 따라 하는 자세로 그린다(인식이 흔들리거나 몸이 잘려도 자연스럽게).
+        poseFrames = poseFrames?.let { viewModel.followFrames },
     )
 }
 
