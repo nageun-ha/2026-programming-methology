@@ -17,6 +17,7 @@ import com.example.prm_project.chartgen.analyzeVideo
 import com.example.prm_project.data.UserChartStore
 import com.example.prm_project.judge.userCharts
 import com.example.prm_project.online.FirebaseChartShare
+import com.example.prm_project.routine.ChartShare
 import com.example.prm_project.routine.ShareResult
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
@@ -29,7 +30,7 @@ import kotlinx.coroutines.launch
 class UserChartViewModel(
     private val analyze: suspend (Uri, String, (Float) -> Unit) -> GeneratedChart?,
     private val save: suspend (List<UserChart>) -> Unit,
-    shareFactory: () -> FirebaseChartShare,
+    shareFactory: () -> ChartShare,
 ) : ViewModel() {
     private val share by lazy(shareFactory)
     private var job: Job? = null
@@ -95,6 +96,15 @@ class UserChartViewModel(
     }
 
     fun delete(id: String) = update(userCharts.filterNot { it.id == id })
+
+    /**
+     * 내 채보 이름을 바꾼다. 앞뒤 공백을 없애고 [UserChartCodec.NAME_MAX]자로 자르며, 빈 이름이면 무시한다.
+     * 이미 공유한 채보는 이 기기의 이름만 바뀐다(공유 코드로 받는 이름은 올릴 때 이름 그대로).
+     */
+    fun rename(id: String, name: String) {
+        val clean = UserChartCodec.cleanName(name).ifEmpty { return }
+        update(userCharts.map { if (it.id == id) it.copy(name = clean) else it })
+    }
 
     /** 이미 공유한 채보는 같은 코드를 보여 주고, 처음이면 올려서 코드를 받아 저장한다. */
     fun share(chart: UserChart) {

@@ -2,6 +2,7 @@ package com.example.prm_project.online
 
 import com.example.prm_project.chartgen.UserChart
 import com.example.prm_project.chartgen.UserChartCodec
+import com.example.prm_project.routine.ChartShare
 import com.example.prm_project.routine.RoutineCodes
 import com.example.prm_project.routine.ShareError
 import com.example.prm_project.routine.ShareResult
@@ -23,13 +24,14 @@ import org.json.JSONObject
 class FirebaseChartShare(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
     private val db: FirebaseDatabase = FirebaseDatabase.getInstance(),
-) {
-    suspend fun upload(chart: UserChart): ShareResult<String> = call {
+) : ChartShare {
+    override suspend fun upload(chart: UserChart): ShareResult<String> = call {
         val data = UserChartCodec.encode(chart).toString()
         if (data.length > UserChartCodec.MAX_JSON) return@call ShareResult.Failed(ShareError.UNKNOWN)
         val uid = auth.currentUser?.uid ?: timed { checkNotNull(auth.signInAnonymously().await().user).uid }
         repeat(ATTEMPTS) {
             val code = RoutineCodes.new()
+            if (timed { db.codeTaken(ROUTINES, code) }) return@repeat
             val value = mapOf(NAME to chart.name, DATA to data, "owner" to uid, "createdAt" to ServerValue.TIMESTAMP)
             if (timed { db.getReference(CHARTS).child(code).setValue(value).succeeded() }) return@call ShareResult.Done(code)
         }
@@ -37,7 +39,7 @@ class FirebaseChartShare(
     }
 
     /** 코드의 채보를 받는다. 이 기기에서 쓸 새 id를 붙인다. 형식이 어긋나면 없는 코드로 본다. */
-    suspend fun download(code: String): ShareResult<UserChart> = call {
+    override suspend fun download(code: String): ShareResult<UserChart> = call {
         val normalized = RoutineCodes.normalize(code)
         if (!RoutineCodes.isValid(normalized)) return@call ShareResult.Failed(ShareError.INVALID_CODE)
         if (auth.currentUser == null) timed { auth.signInAnonymously().await() }
@@ -70,6 +72,7 @@ class FirebaseChartShare(
 
     private companion object {
         const val CHARTS = "charts"
+        const val ROUTINES = "routines"
         const val NAME = "name"
         const val DATA = "data"
         const val ATTEMPTS = 3
