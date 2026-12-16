@@ -1,5 +1,7 @@
 package com.example.prm_project.ui.exercise
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +21,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.prm_project.judge.boneDirections
 import com.example.prm_project.model.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+
+/** 범례가 보이는 시간과 흐려지는 시간(ms). */
+private const val LEGEND_SHOW_MS = 2_500L
+private const val LEGEND_FADE_MS = 800
 
 /**
  * 모범 자세 위에 내 자세를 겹쳐 그려 보면서 맞출 수 있게 한다.
@@ -42,7 +49,21 @@ fun PoseComparePanel(frames: Flow<PoseFrame>, targetBones: Map<Bone, Float>?, ta
         targetBones?.let { Stick(it, colors.onSurface, 0.8f, if (targetNow) 1f else 0.4f) }
         userBones?.let { Stick(it, USER_STICK, 0.4f, if (detected) 1f else 0.35f) }
         val legend = (if (targetNow) "■ 모범" else "■ 다음 자세") + "   ● 나" + (if (userBones == null) " (찾는 중)" else "")
-        Text(legend, Modifier.align(Alignment.BottomStart).padding(10.dp), colors.onSurfaceVariant, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+        // 범례는 운동 화면에 들어올 때 잠깐 보이고 흐려지며 사라진다(자세가 바뀔 때마다 다시 뜨면 산만하다)
+        val legendAlpha = remember { Animatable(1f) }
+        LaunchedEffect(Unit) {
+            delay(LEGEND_SHOW_MS)
+            legendAlpha.animateTo(0f, tween(LEGEND_FADE_MS))
+        }
+        if (legendAlpha.value > 0f) {
+            Text(
+                legend,
+                Modifier.align(Alignment.BottomStart).padding(10.dp).alpha(legendAlpha.value),
+                colors.onSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
     }
 }
 
