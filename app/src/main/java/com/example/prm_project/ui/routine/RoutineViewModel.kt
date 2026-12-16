@@ -123,7 +123,9 @@ class RoutineViewModel(
         }
         return when (val chart = chartShare.download(code)) {
             is ShareResult.Done -> {
-                withChart(userCharts, chart.value).let { (charts, _) -> if (charts !== userCharts) updateCharts(charts) }
+                val (charts, _) = withChart(userCharts, chart.value)
+                if (charts === userCharts) return ShareResult.Done("이미 있는 채보예요")
+                updateCharts(charts)
                 ShareResult.Done("'${chart.value.name}' 채보를 가져왔어요")
             }
             is ShareResult.Failed -> chart
@@ -141,9 +143,8 @@ class RoutineViewModel(
             }
         }
         if (charts !== userCharts) updateCharts(charts)
-        if (routines.none { it.shareCode == routine.shareCode }) {
-            update(routines + routine.copy(id = UUID.randomUUID().toString(), chartIds = ids))
-        }
+        if (routines.any { it.shareCode == routine.shareCode }) return ShareResult.Done("이미 있는 루틴이에요")
+        update(routines + routine.copy(id = UUID.randomUUID().toString(), chartIds = ids))
         return ShareResult.Done("'${routine.name}' 루틴을 가져왔어요")
     }
 

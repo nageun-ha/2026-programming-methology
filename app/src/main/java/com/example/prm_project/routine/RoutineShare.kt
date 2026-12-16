@@ -3,10 +3,14 @@ package com.example.prm_project.routine
 import com.example.prm_project.chartgen.UserChart
 
 /** 루틴 공유·가져오기에서 사용자에게 보여 줄 오류. */
+/** 한 사람(로그인 uid)이 올릴 수 있는 루틴·채보 공유 수. database.rules.json 의 limits 와 같아야 한다. */
+const val SHARE_LIMIT = 100
+
 enum class ShareError(val message: String) {
     INVALID_CODE("코드는 영문·숫자 6자예요."),
     NOT_FOUND("없는 코드예요. 코드를 확인해 주세요."),
     NETWORK("인터넷 연결을 확인해 주세요."),
+    LIMIT("공유는 한 사람당 ${SHARE_LIMIT}번까지예요."),
     UNKNOWN("잠시 후 다시 시도해 주세요."),
 }
 
