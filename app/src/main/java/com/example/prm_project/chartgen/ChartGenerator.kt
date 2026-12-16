@@ -154,6 +154,7 @@ fun generateChart(samples: List<AngleSample>, chartId: String, known: List<Targe
     val cycle = buildList {
         rel.forEachIndexed { j, (s, e) ->
             val startBeat = (s / beatMs).roundToInt()
+            // 추후 개선: 현재 poseBeats·rest 에 상한이 없어 UserChartCodec.MAX_BEATS(16)를 넘을 수 있다. 계획은 UserChartCodec.MAX_BEATS 주석 참고.
             val poseBeats = max(1, (e / beatMs).roundToInt() - startBeat)
             add(ChartItem.Pose(poseOf.getValue(used[j]).id, poseBeats))
             val next = if (j + 1 < length) rel[j + 1].first else period

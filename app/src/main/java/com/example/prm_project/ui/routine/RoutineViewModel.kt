@@ -143,6 +143,8 @@ class RoutineViewModel(
             }
         }
         if (charts !== userCharts) updateCharts(charts)
+        // 추후 개선: 현재 채보를 먼저 받아 저장한 뒤에 "이미 있는 루틴"을 확인해, 지운 채보가 다시 생겨도 기존 루틴은 옛 id 를 가리킨 채로 남는다.
+        //   계획: 이미 있는 루틴이면 그 루틴의 채보 id 도 새로 받은 id 로 고친다.
         if (routines.any { it.shareCode == routine.shareCode }) return ShareResult.Done("이미 있는 루틴이에요")
         update(routines + routine.copy(id = UUID.randomUUID().toString(), chartIds = ids))
         return ShareResult.Done("'${routine.name}' 루틴을 가져왔어요")

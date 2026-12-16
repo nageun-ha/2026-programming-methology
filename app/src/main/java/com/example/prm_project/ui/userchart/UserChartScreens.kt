@@ -102,6 +102,8 @@ private fun summary(chart: UserChart) =
 
 /** 갤러리 영상 고르기 → 기기 안에서 분석(진행률) → 미리보기·이름 → 저장. */
 @Composable
+// 추후 개선: 현재 분석 중 시스템 뒤로가기로 나가면 cancelAnalysis() 가 불리지 않아 분석이 화면 없이 계속 돈다.
+//   계획: BackHandler 로 분석 중 뒤로가기를 "취소"와 같게 처리한다.
 fun ChartCreateScreen(charts: UserChartViewModel, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(charts::analyze) }
     Column(

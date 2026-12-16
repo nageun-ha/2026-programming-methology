@@ -19,6 +19,8 @@ import kotlinx.coroutines.launch
 
 /** 운동 종료 기록의 저장과 결과 화면 상태를 구성 변경 동안 유지한다. */
 class WorkoutNavigationState(private val savedState: SavedStateHandle = SavedStateHandle()) : ViewModel() {
+    // 추후 개선: 현재 result 는 프로세스 종료 때 저장되지 않아, 루틴 중 결과 화면에서 앱이 복원되면 home 으로 가며 루틴이 끊긴다(기록은 이미 저장됨).
+    //   계획: 결과 레코드 id 를 savedState 에 남기고 복원 시 저장소에서 다시 읽는다.
     var result by mutableStateOf<ExerciseRecord?>(null)
         private set
     var saveFailed by mutableStateOf(false)

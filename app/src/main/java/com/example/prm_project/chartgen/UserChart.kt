@@ -45,6 +45,9 @@ object UserChartCodec {
     const val NAME_MAX = 20
     const val MAX_ITEMS = 300
     const val MAX_POSES = 12
+    // 추후 개선: 현재 이 상한은 받은 데이터 검증용인데, 생성기(generateChart)는 박 수·새 자세 수에 상한이 없다.
+    //   17박 이상 버티는 자세·휴식이나 새 자세 13개 이상인 채보는 저장 후 다시 켜면 decode 에서 빠지고, 공유하면 받는 쪽에 "없는 코드"가 뜬다.
+    //   계획: 생성 시점에 맞춘다 — 휴식은 16박 단위로 나누고, 자세 유지는 16박으로 자르고, 새 자세가 12개를 넘으면 만들기 화면에서 안내한다.
     const val MAX_BEATS = 16
 
     /** 공유 한 건의 최대 길이(자). 보안 규칙(database.rules.json의 charts)과 같은 값이어야 한다. */

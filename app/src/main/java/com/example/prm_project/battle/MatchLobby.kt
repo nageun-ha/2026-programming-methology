@@ -54,6 +54,8 @@ object RoomNames {
     fun roomKey(name: String): String = name.toByteArray(Charsets.UTF_8).toHex()
 
     /** 비밀번호 원문 대신 저장하고 비교하는 SHA-256 해시(16진수 64자). */
+    // 추후 개선: 현재 비밀번호가 숫자 4자리(1만 가지)이고 입장 시도 횟수 제한이 없어, 앱을 거치지 않으면 대입으로 빈 방의 손님 자리를 먼저 차지할 수 있다(이미 찬 방은 규칙이 막는다).
+    //   계획: roomSecrets/{방}/tries/{uid} 횟수를 입장 요청과 함께 +1 하게 하고 규칙으로 5회까지만 허용한다.
     fun passwordHash(roomKey: String, password: String): String =
         MessageDigest.getInstance("SHA-256").digest("$roomKey:$password".toByteArray(Charsets.UTF_8)).toHex()
 

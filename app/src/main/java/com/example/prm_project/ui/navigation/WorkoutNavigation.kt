@@ -143,6 +143,8 @@ fun WorkoutNavigation(
             )
         }
         composable(CHART_CREATE_ROUTE) {
+            // 추후 개선: 현재 "취소"·"저장"을 빠르게 두 번 누르면 popBackStack 이 home 까지 꺼내 빈 화면이 된다(루틴 저장은 두 번 추가).
+            //   계획: 다른 버튼처럼 currentDestination 이 이 화면일 때만 처리하는 가드를 둔다(이 블록과 아래 ROUTINE_EDIT_ROUTE).
             ChartCreateScreen(userChartModel, onDone = { nav.popBackStack() })
         }
         composable(ROUTINE_EDIT_ROUTE) {
@@ -230,6 +232,7 @@ fun WorkoutNavigation(
                         }
                     }
                     Row {
+                        // 추후 개선: 현재 연타하면 기록 화면이 두 번 쌓인다. 계획: launchSingleTop = true.
                         TextButton(onClick = { nav.navigate("record") }) { Text("운동 기록") }
                         TextButton(onClick = home) { Text("홈") }
                         ClipActions()

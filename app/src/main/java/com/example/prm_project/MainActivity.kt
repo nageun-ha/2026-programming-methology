@@ -67,6 +67,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 운동·대결 중에는 화면을 만지지 않으므로 기기 자동 꺼짐 시간이 짧으면 플레이 도중 화면이 꺼진다.
+        // 추후 개선: 현재 시연용으로 앱 전체에서 화면 꺼짐을 막아 둬, 타이틀·기록 화면에서도 배터리를 쓴다.
+        //   계획: 운동·대결·분석 화면에서만 Modifier.keepScreenOn 류로 켠다.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge()
         // 루틴·이어 하던 운동이 내 채보를 찾을 수 있게 화면보다 먼저 읽는다(작은 환경설정 파일 하나).

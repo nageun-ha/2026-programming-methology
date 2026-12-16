@@ -236,6 +236,8 @@ class FirebaseMatchConnection(
             mapOf("ready" to false, CONNECTED to false, FINISHED to false, "score" to 0, "combo" to 0, "beatIndex" to 0)
 
         private fun DataSnapshot.bool(name: String) = child(name).getValue(Boolean::class.java) == true
+        // 추후 개선: 현재 점수·콤보는 클라이언트가 정하고 규칙은 ">= 0"만 검사한다. 상대가 1e300 같은 값을 쓰면 Long 변환 예외로 이 리스너에서 앱이 죽을 수 있다.
+        //   계획: 여기서는 runCatching 으로 읽어 범위 밖 값은 무시하고, 규칙에 상한(점수 <= 채보 박 수 × 만점)을 둔다.
         private fun DataSnapshot.int(name: String) = child(name).getValue(Long::class.java)?.toInt() ?: 0
     }
 }
