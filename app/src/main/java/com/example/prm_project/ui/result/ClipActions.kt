@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * 결과 화면의 클립 버튼. 방금 운동의 클립이 있으면 "클립 저장"으로 갤러리에 저장하고, 저장한 뒤에는 "클립 공유"가 된다.
- * 클립이 없으면 아무것도 그리지 않는다.
+ * 녹화에 실패했다면 안내 문구를 표시한다.
  */
 @Composable
 fun ClipActions() {
@@ -63,6 +63,7 @@ fun ClipActions() {
     }
     when (val clip = status) {
         ClipStatus.None -> Unit
+        ClipStatus.Failed -> Text("운동 클립을 녹화하지 못했어요")
         ClipStatus.Finishing -> TextButton(onClick = {}, enabled = false) { Text("클립 준비 중…") }
         is ClipStatus.Ready -> saved?.let { uri ->
             TextButton(onClick = { shareClip(context, uri) }) { Text("클립 공유") }

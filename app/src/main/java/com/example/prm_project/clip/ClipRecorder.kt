@@ -69,6 +69,7 @@ class ClipRecorder(private val file: File) : AutoCloseable {
     private val finished = AtomicBoolean(false) // 파일 닫기를 한 번만 맡긴다
     private var lastOfferMs = 0L // 분석 스레드에서만 쓴다
     private var encoder: Encoder? = null // 아래는 인코딩 스레드에서만 쓴다
+    private var recordingFailed = false
     private var shownBeat = -1
     private var shownAtMs = 0L
     private var opponentSequence = -1
@@ -92,6 +93,7 @@ class ClipRecorder(private val file: File) : AutoCloseable {
                 if (!ended.get()) draw(camera)
             } catch (error: Exception) { // 파일을 못 여는 IOException도 앱을 끄지 않게 잡는다
                 Log.e(TAG, "clip frame failed", error)
+                recordingFailed = true
                 ended.set(true) // 인코더가 깨졌으면 더 그리지 않는다. 지금까지 쓴 부분은 stop에서 닫는다.
             } finally {
                 busy.set(false)
@@ -115,11 +117,13 @@ class ClipRecorder(private val file: File) : AutoCloseable {
         ended.set(true)
         if (keep) LatestClip.update(file, ClipStatus.Finishing)
         executor.execute {
-            val written = runCatching { encoder?.finish() != null }.onFailure { Log.e(TAG, "closing clip failed", it) }
+            val written = runCatching { encoder?.finish() != null }
+                .onFailure { Log.e(TAG, "closing clip failed", it) }
+                .getOrDefault(false) && !recordingFailed
             encoder = null
-            if (!(keep && written.getOrDefault(false) && LatestClip.update(file, ClipStatus.Ready(file)))) {
+            if (!(keep && written && LatestClip.update(file, ClipStatus.Ready(file)))) {
                 file.delete()
-                if (keep && !written.getOrDefault(false)) LatestClip.update(file, ClipStatus.None)
+                if (keep && !written) LatestClip.update(file, ClipStatus.Failed)
             }
         }
     }

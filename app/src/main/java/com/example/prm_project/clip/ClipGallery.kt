@@ -20,6 +20,9 @@ sealed interface ClipStatus {
     /** 운동이 끝나 파일을 닫는 중이다. */
     data object Finishing : ClipStatus
 
+    /** 녹화 또는 파일 마무리에 실패했다. */
+    data object Failed : ClipStatus
+
     /** 앱 캐시에 있는 해당 운동의 클립. */
     data class Ready(val file: File) : ClipStatus
 }
