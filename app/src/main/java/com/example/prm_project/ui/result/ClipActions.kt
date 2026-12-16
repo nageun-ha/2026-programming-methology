@@ -42,7 +42,7 @@ fun ClipActions() {
     var saving by remember { mutableStateOf(false) }
     val save = { file: File ->
         saving = true
-        scope.launch {
+        scope.launch(Dispatchers.Main.immediate) {
             runCatching { withContext(Dispatchers.IO) { saveClipToGallery(context, file) } }
                 .onSuccess {
                     saved = it
