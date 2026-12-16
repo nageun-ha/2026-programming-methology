@@ -28,6 +28,8 @@ internal class ShareLimitReached : Exception()
  * [path]에 공유 한 건을 쓰면서 내 공유 수(`limits/{uid}/shares`)를 같은 요청에서 1 올린다.
  * 보안 규칙은 둘이 함께일 때만 받아 주므로, 코드가 겹쳐 거부되면 수도 오르지 않는다.
  */
+// 추후 개선: 현재 규칙은 "같은 요청에서 shares 가 +1"만 보므로, 앱을 거치지 않고 한 요청에 공유 여러 건을 넣으면 1건으로 세어진다. 익명 계정을 새로 만들면 한도도 새로 생긴다.
+//   계획: limits/{uid}/lastCode 에 이번 코드를 함께 쓰고 규칙이 lastCode === $code 를 확인해 요청당 1건으로 묶는다. 계정 남발은 App Check 와 운영자 알림(정기 점검)으로 막는다.
 internal suspend fun FirebaseDatabase.writeShare(uid: String, path: String, value: Map<String, Any>): Boolean {
     val counter = "limits/$uid/shares"
     val count = getReference(counter).get().await().getValue(Long::class.java) ?: 0L

@@ -31,6 +31,8 @@ data class Routine(
             name.replace(Regex("[\\t\\r\\n]"), " ").trim().take(NAME_MAX)
 
         /** 쉼표로 이은 채보 id를 읽는다. 모르는 id(이 기기에 없는 내 채보 포함)는 버리고 [MAX_STEPS]개까지만 쓴다. */
+        // 추후 개선: 현재 없어진 채보(삭제했거나 decode 에서 빠진 내 채보)는 여기서 말없이 빠지고, 남는 채보가 없으면 루틴 전체가 버려진다.
+        //   계획: 내 채보를 지울 때 그 채보를 쓰는 루틴 수를 확인창에 보여 주고 루틴에서도 함께 뺀다(UserChartViewModel.delete).
         fun parseCharts(text: String): List<String> =
             text.split(',').filter { id -> allChartOptions().any { it.id == id } }.take(MAX_STEPS)
 

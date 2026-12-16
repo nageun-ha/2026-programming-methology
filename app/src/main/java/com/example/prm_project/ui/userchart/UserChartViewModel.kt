@@ -56,6 +56,8 @@ class UserChartViewModel(
     /** 공유 코드를 받은 채보. 화면이 코드 창을 닫으면 null로 돌린다. */
     var shared by mutableStateOf<UserChart?>(null)
 
+    // 추후 개선: 현재 분석은 viewModelScope 에서만 돌아, 다른 앱으로 간 사이 프로세스가 종료되면 진행 상황이 사라진다(안내 없음).
+    //   계획: 분석 중 표시를 SavedStateHandle 에 남겨 복원 시 "앱을 나가서 분석이 멈췄어요"를 안내하고, 필요하면 포그라운드 서비스로 옮긴다.
     fun analyze(uri: Uri) {
         job?.cancel()
         preview = null
@@ -95,6 +97,8 @@ class UserChartViewModel(
         notFound = false
     }
 
+    // 추후 개선: 현재 루틴은 손대지 않아, 같은 세션에서 그 루틴을 시작하면 chartOption 이 모르는 id 대신 기본 채보를 재생한다.
+    //   계획: 루틴에서도 이 id 를 빼고(cascade), 삭제 확인창에 "루틴 N개에서도 빠져요"를 보여 준다.
     fun delete(id: String) = update(userCharts.filterNot { it.id == id })
 
     /**
@@ -144,6 +148,8 @@ class UserChartViewModel(
         }
     }
 
+    // 추후 개선: 현재 저장마다 따로 launch 해 순서가 꼬일 수 있다(공유 직후 삭제 시 옛 목록이 나중에 기록). 실패 시 되돌리기가 그 사이 다른 변경까지 되돌린다.
+    //   계획: RoutineViewModel 처럼 saveLock 으로 최신 목록만 저장하고, 내 채보 저장은 한 곳(저장소 객체)으로 모은다.
     private fun update(next: List<UserChart>) {
         val before = userCharts
         userCharts = next

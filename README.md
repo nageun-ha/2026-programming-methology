@@ -1,3 +1,31 @@
+# POSE BEAT
+
+휴대폰 전면 카메라로 자세를 인식해, 음악 박자에 맞춰 화면에 나오는 동작(채보)을 따라 하는 운동 앱입니다. 거치대나 탁자에 세워 두면 어디서나 할 수 있습니다.
+
+## 주요 기능
+
+- **운동·판정**: MediaPipe Pose 로 관절 각도를 재서 박자마다 PERFECT / GREAT / GOOD / MISS 를 판정합니다. 다리가 화면 밖으로 잘리면 잠깐 안내합니다.
+- **채보 4종 + 루틴**: 기본 채보를 고르거나, 여러 채보를 원하는 순서로 이은 루틴을 만들고 이름을 바꿀 수 있습니다.
+- **영상으로 내 채보 만들기**: 갤러리 영상(앞 60초)에서 핵심 자세를 찾아 박자에 배치합니다. 분석은 기기 안에서만 하고 영상은 올리지 않습니다.
+- **코드로 공유·가져오기**: 루틴·내 채보를 6자리 코드로 올리고, "코드로 가져오기" 하나로 받습니다. 한 사람당 100번까지 공유할 수 있습니다.
+- **1:1 대결**: 방 이름·비밀번호로 방을 만들고 들어가 같은 채보로 겨룹니다. 상대 자세가 작은 창에 보입니다. AI 와도 대결할 수 있습니다.
+- **운동 기록**: 날짜별 잔디와 월별 막대로 운동 기록을 봅니다.
+
+## 빌드·실행
+
+- Android Studio 최신 버전, JDK 21, Android SDK 37 (첫 빌드에 인터넷 필요)
+- `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`
+- 단위 테스트: `./gradlew testDebugUnitTest`
+- 서버: Firebase 익명 로그인 + Realtime Database. 접근 규칙은 `database.rules.json`이며 `npx firebase-tools deploy --only database`로 배포합니다. 공유 데이터와 규칙이 함께 바뀌는 변경은 배포 순서(앱·규칙)를 PR 에 적습니다.
+
+## 문서
+
+- `documents/architecture.md`: 저장 구조(로컬·온라인)와 추후 개선 계획
+- `documents/functions.md`: 기능 명세, `documents/wireframe.md`: 초기 화면 시안
+- 코드 안의 `추후 개선:` 주석에 다음 단계 계획을 적어 두었습니다.
+
+---
+
 # Git 협업 규칙
 
 ## 1. 회의 규칙
@@ -53,7 +81,7 @@
 ## 5. 안드로이드 프로젝트 규칙
 
 - `.gitignore`에 `local.properties`, `build/`, `.idea/`, `*.iml`, `.gradle/` 포함
-- API 키, 키스토어 파일은 **절대 커밋 금지**
+- API 키, 키스토어 파일은 **절대 커밋 금지** (예외: `app/google-services.json`은 빌드에 필요한 공개 클라이언트 식별자라 포함한다. 데이터 접근은 `database.rules.json`이 막는다)
 - 개인 IDE 설정(`.idea`) 커밋 금지
 - 머지 전 로컬에서 빌드 성공 확인
 - 코드 스타일: Kotlin 공식 컨벤션 + Android Studio 기본 포맷(Ctrl+Alt+L)

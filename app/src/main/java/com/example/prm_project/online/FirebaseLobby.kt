@@ -77,6 +77,8 @@ class FirebaseLobby(
      * 채보 필드를 허용하는 보안 규칙이 아직 배포되지 않았으면 채보 없이(기본 채보로) 다시 만든다.
      * 따로 쓰면 그 사이에 들어온 손님이 채보 없는 방을 읽을 수 있어 한 번에 쓴다.
      */
+    // 추후 개선: 현재 규칙이 createdAt 을 now 로 강제하지 않아(필수도 아님) 앱을 거치지 않으면 만료되지 않는 방으로 이름을 점유할 수 있고, 10분 만료 조건에 상태 검사가 없어 진행 중인 방도 남이 지울 수 있다.
+    //   계획: 규칙에서 createdAt === now 를 필수로 하고, 만료 삭제는 finished 이거나 손님이 없는 방에만 허용한다. 비정상 종료 때 남는 roomSecrets 도 onDisconnect 로 지운다.
     private suspend fun writeNewRoom(uid: String, key: String, password: String, chart: ChartPick): ChartPick? {
         val room = "$ROOMS/$key"
         val update = mapOf(

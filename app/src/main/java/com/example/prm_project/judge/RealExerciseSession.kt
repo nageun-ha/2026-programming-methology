@@ -64,6 +64,8 @@ class RealExerciseSession(
         val itemIndexOfBeat = chart.items.flatMapIndexed { index, item -> List(item.beats) { index } }
         val startedAtMs = clock()
         _state.value = ExerciseState.INITIAL.copy(phase = ExercisePhase.PLAYING, startedAtMs = startedAtMs)
+        // 추후 개선: 현재 혼자 운동 중 앱이 백그라운드로 가도(전화·홈 버튼) 이 타이머는 계속 돌아, 프레임 없는 박자가 전부 실패로 기록된다.
+        //   계획: 대결의 onBackground 처럼 ON_STOP 에서 일시정지하고, 돌아오면 남은 박자부터 다시 시작한다.
         job = scope.launch {
             val collector = launch { frames.collect(::addFrame) }
             val judgeJobs = itemIndexOfBeat.mapIndexedNotNull { beat, chartIndex ->

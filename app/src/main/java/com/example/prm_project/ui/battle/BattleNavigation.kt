@@ -315,6 +315,8 @@ private fun RoomForm(
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    // 추후 개선: 현재 방 만들기·입장 처리 중에는 이 핸들러가 꺼져 기본 뒤로가기로 나가지는데 요청은 계속 진행돼, 보이지 않는 방·대결이 남는다.
+    //   계획: 처리 중 뒤로가기는 요청을 취소하고 만들어진 방을 지우도록(battle.leave) 처리한다.
     BackHandler(enabled = !battle.lobbyBusy, onBack = onCancel)
     RoomFormScreen(
         title = title,
