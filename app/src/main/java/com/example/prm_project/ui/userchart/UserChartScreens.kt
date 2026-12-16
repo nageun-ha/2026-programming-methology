@@ -228,7 +228,7 @@ private fun SharedChartDialog(chart: UserChart, onClose: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(code, fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
-                Text("친구가 운동 탭 → 코드로 받기에 이 코드를 넣으면 같은 채보를 할 수 있어요. 영상은 올라가지 않아요.")
+                Text("친구가 운동 탭 → 코드로 가져오기에 이 코드를 넣으면 같은 채보를 할 수 있어요. 영상은 올라가지 않아요.")
             }
         },
         confirmButton = { TextButton(onClick = { shareText(context, chart, code) }) { Text("보내기") } },
@@ -237,7 +237,7 @@ private fun SharedChartDialog(chart: UserChart, onClose: () -> Unit) {
 }
 
 private fun shareText(context: Context, chart: UserChart, code: String) {
-    val text = "POSE BEAT 채보 '${chart.name}'\n앱에서 운동 탭 → 코드로 받기: $code"
+    val text = "POSE BEAT 채보 '${chart.name}'\n앱에서 운동 탭 → 코드로 가져오기: $code"
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(Intent.createChooser(send, "채보 공유"))
 }

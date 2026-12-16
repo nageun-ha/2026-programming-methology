@@ -143,7 +143,7 @@ private fun SharedCodeDialog(routine: Routine, onClose: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(code, fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
-                Text("친구가 운동 시작 → 코드로 가져오기에 이 코드를 넣으면 같은 루틴을 할 수 있어요.")
+                Text("친구가 운동 탭 → 코드로 가져오기에 이 코드를 넣으면 같은 루틴을 할 수 있어요.")
             }
         },
         confirmButton = { TextButton(onClick = { shareText(context, routine, code) }) { Text("보내기") } },
@@ -152,7 +152,7 @@ private fun SharedCodeDialog(routine: Routine, onClose: () -> Unit) {
 }
 
 private fun shareText(context: Context, routine: Routine, code: String) {
-    val text = "POSE BEAT 루틴 '${routine.name}' (${routine.summary})\n앱에서 운동 시작 → 코드로 가져오기: $code"
+    val text = "POSE BEAT 루틴 '${routine.name}' (${routine.summary})\n앱에서 운동 탭 → 코드로 가져오기: $code"
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(Intent.createChooser(send, "루틴 공유"))
 }
