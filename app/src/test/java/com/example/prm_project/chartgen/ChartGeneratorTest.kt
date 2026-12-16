@@ -11,6 +11,7 @@ import com.example.prm_project.model.PoseFrame
 import com.example.prm_project.model.ChartItem
 import com.example.prm_project.model.Joint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,7 +43,7 @@ class ChartGeneratorTest {
 
     @Test
     fun `T1 팔굽혀펴기는 팔꿈치만 판정하는 새 자세 두 개의 1박 반복이 된다`() {
-        val g = generateChart(track(pushups(reps = 5, holdMs = 1000, moveMs = 0)), "p")
+        val g = generateChart(track(pushups(reps = 5, holdMs = 1000, moveMs = 0)), "p")!!
 
         assertEquals(2, g.poses.size)
         g.poses.forEach { assertEquals(setOf(Joint.LEFT_ELBOW, Joint.RIGHT_ELBOW), it.targetAngles.keys) }
@@ -55,7 +56,7 @@ class ChartGeneratorTest {
     fun `T2 기존 스쿼트와 맞는 자세는 기존 id를 쓴다`() {
         val squat = base + mapOf(Joint.LEFT_SHOULDER to 125f, Joint.LEFT_HIP to 75f, Joint.LEFT_KNEE to 80f)
         val stand = base + mapOf(Joint.LEFT_SHOULDER to 10f, Joint.LEFT_HIP to 175f, Joint.LEFT_KNEE to 178f)
-        val g = generateChart(track(List(3) { listOf(Seg(squat, 4000), Seg(stand, 2000)) }.flatten()), "s")
+        val g = generateChart(track(List(3) { listOf(Seg(squat, 4000), Seg(stand, 2000)) }.flatten()), "s")!!
 
         val items = g.chart.items.drop(1)
         assertEquals(ChartItem.Pose("squat", 4), items[0])
@@ -66,15 +67,15 @@ class ChartGeneratorTest {
     @Test
     fun `T3 앞쪽 준비 동작은 채보에서 빠진다`() {
         val warmup = listOf(80f, 120f, 40f).map { a -> Seg(base + mapOf(Joint.LEFT_KNEE to a, Joint.LEFT_HIP to a), 500) }
-        val plain = generateChart(track(pushups(5, 1000, 0)), "p")
-        val withWarmup = generateChart(track(warmup + pushups(5, 1000, 0)), "p")
+        val plain = generateChart(track(pushups(5, 1000, 0)), "p")!!
+        val withWarmup = generateChart(track(warmup + pushups(5, 1000, 0)), "p")!!
 
         assertEquals(plain.chart, withWarmup.chart)
     }
 
     @Test
     fun `T4 올라간 자세를 내려간 자세로 판정하면 GREAT 미만이다`() {
-        val g = generateChart(track(pushups(5, 1000, 0)), "p")
+        val g = generateChart(track(pushups(5, 1000, 0)), "p")!!
         val down = g.poses.single { it.targetAngles.getValue(Joint.LEFT_ELBOW) < 130f }
 
         assertTrue(matchRate(pushUp, down) < GradeThresholds.GREAT_MIN)
@@ -84,7 +85,7 @@ class ChartGeneratorTest {
     @Test
     fun `T5 한 반복 길이를 박 수로 반올림한다`() {
         fun beatsPerRep(holdMs: Long, moveMs: Long): Int {
-            val items = generateChart(track(pushups(5, holdMs, moveMs)), "p").chart.items.drop(1)
+            val items = generateChart(track(pushups(5, holdMs, moveMs)), "p")!!.chart.items.drop(1)
             return (items.sumOf { it.beats } + 1) / 5 // 마지막 반복의 꼬리 휴식은 잘리므로 1을 더해 맞춘다
         }
         assertEquals(2, beatsPerRep(holdMs = 800, moveMs = 200))
@@ -107,7 +108,7 @@ class ChartGeneratorTest {
             val hip = shape(Math.floorMod(t - 200, 3000L))
             AngleSample(t, mapOf(Joint.LEFT_KNEE to knee, Joint.RIGHT_KNEE to knee, Joint.LEFT_HIP to hip, Joint.RIGHT_HIP to hip))
         }
-        val g = generateChart(samples, "s")
+        val g = generateChart(samples, "s")!!
 
         assertEquals(2, g.poses.size)
         val poses = g.chart.items.filterIsInstance<ChartItem.Pose>()
@@ -121,7 +122,7 @@ class ChartGeneratorTest {
         // 골반만으로(오차 10° → GREAT) 맞았다고 보지 않는다.
         val stand = mapOf(Joint.LEFT_HIP to 175f, Joint.RIGHT_HIP to 175f)
         val lean = mapOf(Joint.LEFT_HIP to 145f, Joint.RIGHT_HIP to 145f)
-        val g = generateChart(track(List(4) { listOf(Seg(stand, 1000), Seg(lean, 1000)) }.flatten()), "s")
+        val g = generateChart(track(List(4) { listOf(Seg(stand, 1000), Seg(lean, 1000)) }.flatten()), "s")!!
 
         assertTrue(g.poses.none { it.id == "jumping_jack" })
     }
@@ -132,7 +133,7 @@ class ChartGeneratorTest {
         val stand = mapOf(Joint.LEFT_SHOULDER to 30f, Joint.LEFT_HIP to 170f, Joint.RIGHT_HIP to 170f, Joint.LEFT_KNEE to 175f, Joint.RIGHT_KNEE to 175f)
         // 어깨도 함께 움직여(30→65°) 관절을 다 잴 수 있어도, 오른다리를 보지 않는 high_knee는 쓰지 않는다.
         val squat = mapOf(Joint.LEFT_SHOULDER to 65f, Joint.LEFT_HIP to 90f, Joint.RIGHT_HIP to 90f, Joint.LEFT_KNEE to 90f, Joint.RIGHT_KNEE to 90f)
-        val g = generateChart(track(List(4) { listOf(Seg(stand, 1000), Seg(squat, 1000)) }.flatten()), "s")
+        val g = generateChart(track(List(4) { listOf(Seg(stand, 1000), Seg(squat, 1000)) }.flatten()), "s")!!
 
         assertTrue(g.poses.none { it.id == "high_knee" })
     }
@@ -142,7 +143,7 @@ class ChartGeneratorTest {
         // 점핑잭: 첫 회만 팔을 150°까지, 나머지는 128°. 평균 차 기준으로 한 자세다(판정도 평균 오차로 본다).
         fun arms(deg: Float) = mapOf(Joint.LEFT_SHOULDER to deg, Joint.RIGHT_SHOULDER to deg, Joint.LEFT_ELBOW to 120f, Joint.RIGHT_ELBOW to 120f)
         val down = arms(20f) + mapOf(Joint.LEFT_ELBOW to 170f, Joint.RIGHT_ELBOW to 170f)
-        val g = generateChart(track(listOf(Seg(down, 1000), Seg(arms(150f), 1000)) + List(3) { listOf(Seg(down, 1000), Seg(arms(128f), 1000)) }.flatten()), "j")
+        val g = generateChart(track(listOf(Seg(down, 1000), Seg(arms(150f), 1000)) + List(3) { listOf(Seg(down, 1000), Seg(arms(128f), 1000)) }.flatten()), "j")!!
 
         assertEquals(2, g.poses.size)
         assertEquals(8, g.chart.items.count { it is ChartItem.Pose })
@@ -153,9 +154,30 @@ class ChartGeneratorTest {
         // 팔꿈치만 60° 움직이고(110 ↔ 170) 나머지 6개 관절은 그대로다. 8개 평균이면 차이가 15°로 묻힌다.
         val bent = base + mapOf(Joint.LEFT_ELBOW to 110f, Joint.RIGHT_ELBOW to 110f)
         val straight = base + mapOf(Joint.LEFT_ELBOW to 170f, Joint.RIGHT_ELBOW to 170f)
-        val g = generateChart(track(List(4) { listOf(Seg(bent, 1000), Seg(straight, 1000)) }.flatten()), "p")
+        val g = generateChart(track(List(4) { listOf(Seg(bent, 1000), Seg(straight, 1000)) }.flatten()), "p")!!
 
         assertEquals(2, g.poses.size)
+    }
+
+    @Test
+    fun `T14 핵심 자세가 없으면 null이다`() {
+        assertNull(generateChart(emptyList(), "x"))
+        // 멈추는 순간 없이 20°만 떨면(속도 200°/s, 범위 30° 미만) 핵심 자세가 없다.
+        val jitter = (0 until 50).map { i -> AngleSample(i * 100L, base + mapOf(Joint.LEFT_ELBOW to if (i % 2 == 0) 150f else 170f)) }
+        assertNull(generateChart(jitter, "x"))
+    }
+
+    @Test
+    fun `T15 다른 사람으로 두 번 바뀐 구간은 반복을 끊어 채보가 짧아진다(추출 단계에서 걸러야 함)`() {
+        // 팔굽혀펴기 5회 중 2·4회 뒤에 1초씩 옆 사람(앉은 자세)의 각도가 섞인다. 두 번 나와 잡음(1회 군집)으로 버려지지 않는다.
+        val other = base + mapOf(Joint.LEFT_KNEE to 90f, Joint.RIGHT_KNEE to 90f, Joint.LEFT_HIP to 90f, Joint.RIGHT_HIP to 90f)
+        val swapped = List(5) { i -> pushups(1, 1000, 0) + if (i == 1 || i == 3) listOf(Seg(other, 1000)) else emptyList() }.flatten()
+        val g = generateChart(track(swapped), "w")!!
+        // 현재 동작: 섞인 자세 B가 반복 패턴(아래·위)을 끊어, 가장 긴 연속 반복인 2회만 남는다(5회 → 2회).
+        // B 자체는 채보에 들어가지 않지만 3회분이 사라진다. 그래서 추출 단계(extract.py)에서 사람 교대를 버린다.
+        val (down, up) = g.poses.map { it.id }
+        assertEquals(listOf(ChartItem.Rest(3)) + List(2) { listOf(ChartItem.Pose(down, 1), ChartItem.Pose(up, 1)) }.flatten(), g.chart.items)
+        g.poses.forEach { assertEquals(setOf(Joint.LEFT_ELBOW, Joint.RIGHT_ELBOW), it.targetAngles.keys) }
     }
 
     /** 측면 팔굽혀펴기(오른쪽이 카메라 쪽): 머리가 오른쪽, 왼팔·왼다리는 곧게. 100x100이라 정규화 좌표 = 픽셀 비율. */

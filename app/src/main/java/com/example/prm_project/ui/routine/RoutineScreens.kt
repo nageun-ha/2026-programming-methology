@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -38,7 +40,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.prm_project.judge.CHART_OPTIONS
+import com.example.prm_project.judge.allChartOptions
 import com.example.prm_project.judge.chartOption
 import com.example.prm_project.routine.Routine
 import com.example.prm_project.routine.RoutineCodes
@@ -46,9 +48,16 @@ import com.example.prm_project.ui.theme.Prm_projectTheme
 
 /** 채보 선택 화면 위쪽의 "내 루틴" 묶음. 루틴 시작·공유·삭제, 새 루틴 만들기, 코드로 가져오기를 한다. */
 @Composable
-fun ColumnScope.RoutineSection(routines: RoutineViewModel, onStart: (Routine) -> Unit, onCreate: () -> Unit) {
+@OptIn(ExperimentalLayoutApi::class)
+fun ColumnScope.RoutineSection(
+    routines: RoutineViewModel,
+    onStart: (Routine) -> Unit,
+    onCreate: () -> Unit,
+    onCreateChart: () -> Unit = {},
+) {
     var importing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     routines.routines.forEach { routine ->
         Card(onClick = { onStart(routine) }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
             Column(Modifier.padding(start = 20.dp, top = 16.dp, end = 8.dp, bottom = 4.dp)) {
@@ -56,21 +65,33 @@ fun ColumnScope.RoutineSection(routines: RoutineViewModel, onStart: (Routine) ->
                 Text(routine.summary, style = MaterialTheme.typography.bodyMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${routine.chartIds.size}개 채보", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { renaming = routine.id }) { Text("이름") }
                     TextButton(onClick = { routines.share(routine) }, enabled = !routines.busy) { Text("공유") }
                     TextButton(onClick = { deleting = routine.id }) { Text("삭제") }
                 }
             }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onCreate) { Text("루틴 만들기") }
-        OutlinedButton(onClick = { routines.clearMessage(); importing = true }, enabled = !routines.busy) { Text("코드로 가져오기") }
-        if (routines.busy) CircularProgressIndicator(Modifier.padding(4.dp))
+    // 만들기 두 가지와 가져오기를 한 줄에 둔다. 코드 하나로 루틴과 채보를 모두 받는다.
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val pad = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+        @Composable
+        fun label(text: String) = Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge)
+        OutlinedButton(onClick = onCreate, Modifier.weight(1f), contentPadding = pad) { label("루틴 만들기") }
+        OutlinedButton(onClick = onCreateChart, Modifier.weight(1f), contentPadding = pad) { label("채보 만들기") }
+        OutlinedButton(
+            onClick = { routines.clearMessage(); importing = true },
+            Modifier.weight(1f),
+            enabled = !routines.busy,
+            contentPadding = pad,
+        ) { label(if (routines.busy) "받는 중" else "코드로 가져오기") }
     }
     routines.message?.takeIf { !importing }?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-    Text("채보 하나만 하기", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
 
     if (importing) ImportDialog(routines) { importing = false }
+    routines.find(renaming)?.let { routine ->
+        RenameDialog("루틴 이름 바꾸기", routine.name, Routine.NAME_MAX, onSave = { routines.rename(routine.id, it) }) { renaming = null }
+    }
     routines.shared?.let { routine -> SharedCodeDialog(routine) { routines.shared = null } }
     routines.find(deleting)?.let { routine ->
         AlertDialog(
@@ -122,7 +143,7 @@ private fun SharedCodeDialog(routine: Routine, onClose: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(code, fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
-                Text("친구가 운동 시작 → 코드로 가져오기에 이 코드를 넣으면 같은 루틴을 할 수 있어요.")
+                Text("친구가 운동 탭 → 코드로 가져오기에 이 코드를 넣으면 같은 루틴을 할 수 있어요.")
             }
         },
         confirmButton = { TextButton(onClick = { shareText(context, routine, code) }) { Text("보내기") } },
@@ -131,7 +152,7 @@ private fun SharedCodeDialog(routine: Routine, onClose: () -> Unit) {
 }
 
 private fun shareText(context: Context, routine: Routine, code: String) {
-    val text = "POSE BEAT 루틴 '${routine.name}' (${routine.summary})\n앱에서 운동 시작 → 코드로 가져오기: $code"
+    val text = "POSE BEAT 루틴 '${routine.name}' (${routine.summary})\n앱에서 운동 탭 → 코드로 가져오기: $code"
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(Intent.createChooser(send, "루틴 공유"))
 }
@@ -165,7 +186,7 @@ fun RoutineEditScreen(onSave: (String, List<String>) -> Unit, onCancel: () -> Un
         }
         Text("채보 추가", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CHART_OPTIONS.forEach { option ->
+            allChartOptions().forEach { option ->
                 AssistChip(
                     onClick = { if (steps.size < Routine.MAX_STEPS) steps += option.id },
                     label = { Text("+ ${option.title}") },
@@ -189,4 +210,26 @@ private fun <T : Any> listSaver() = androidx.compose.runtime.saveable.listSaver<
 @Composable
 private fun RoutineEditPreview() = Prm_projectTheme {
     Surface { RoutineEditScreen(onSave = { _, _ -> }, onCancel = {}) }
+}
+
+/** 이름 바꾸기 창. 이미 공유한 항목은 이 기기의 이름만 바뀐다(받은 사람에게는 공유할 때 이름). */
+@Composable
+internal fun RenameDialog(title: String, current: String, maxLength: Int, onSave: (String) -> Unit, onClose: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(maxLength) },
+                label = { Text("${maxLength}자까지") },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name); onClose() }, enabled = name.isNotBlank() && name.trim() != current) { Text("바꾸기") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("취소") } },
+    )
 }

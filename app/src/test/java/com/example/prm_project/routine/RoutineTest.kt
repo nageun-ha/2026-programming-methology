@@ -32,6 +32,12 @@ class RoutineTest {
     }
 
     @Test
+    fun `받은 루틴은 내 채보 자리인 code 항목도 남긴다`() {
+        assertEquals(listOf("demo", "code:ABC234"), Routine.parseSharedCharts("demo,code:ABC234,code:abc,my_xxxxxx"))
+        assertEquals(listOf("demo"), Routine.parseCharts("demo,code:ABC234"))
+    }
+
+    @Test
     fun `요약은 채보 이름을 순서대로 잇는다`() {
         assertEquals("기본 → 하체 집중 → 기본 → 빠른 템포", Routine("a", "r", listOf("demo", "lower_body", "demo", "tempo")).summary)
     }

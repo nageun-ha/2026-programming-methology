@@ -53,7 +53,19 @@
         ".write": "auth != null && !data.exists() && $code.matches(/^[A-HJKMNP-Z2-9]{6}$/)",
         ".validate": "newData.hasChildren(['name', 'charts', 'owner', 'createdAt'])",
         "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20" },
-        "charts": { ".validate": "newData.isString() && newData.val().matches(/^[a-z_]{1,20}(,[a-z_]{1,20}){0,9}$/)" },
+        "charts": { ".validate": "newData.isString() && newData.val().matches(/^([a-z_]{1,20}|code:[A-HJKMNP-Z2-9]{6})(,([a-z_]{1,20}|code:[A-HJKMNP-Z2-9]{6})){0,9}$/)" },
+        "owner": { ".validate": "newData.val() === auth.uid" },
+        "createdAt": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "charts": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && $code.matches(/^[A-HJKMNP-Z2-9]{6}$/)",
+        ".validate": "newData.hasChildren(['name', 'data', 'owner', 'createdAt'])",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20" },
+        "data": { ".validate": "newData.isString() && newData.val().length <= 8000 && newData.val().beginsWith('{') && newData.val().contains('\"v\":1')" },
         "owner": { ".validate": "newData.val() === auth.uid" },
         "createdAt": { ".validate": "newData.val() === now" },
         "$other": { ".validate": false }

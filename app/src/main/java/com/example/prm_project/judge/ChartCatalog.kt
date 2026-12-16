@@ -1,7 +1,12 @@
 package com.example.prm_project.judge
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.example.prm_project.chartgen.UserChart
 import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ChartItem
+import com.example.prm_project.model.TargetPose
 import kotlin.random.Random
 
 /**
@@ -23,8 +28,20 @@ val CHART_OPTIONS: List<ChartOption> = listOf(
     ChartOption(CHART_SHUFFLE, "무작위 섞기", "할 때마다 자세 순서와 길이가 바뀌어요", ::shuffledChart),
 )
 
-/** [id]의 채보 선택지. 없으면 기본 채보다. */
-fun chartOption(id: String?): ChartOption = CHART_OPTIONS.firstOrNull { it.id == id } ?: CHART_OPTIONS.first()
+/**
+ * 영상으로 만든 내 채보. 앱이 켜질 때(MainActivity) 기기 저장소에서 읽고, 만들기·가져오기·삭제 때 바꾼다.
+ * 채보 선택·루틴·판정이 모두 [chartOption]·[allPoses]로 찾으므로 여기에 있어야 운동할 수 있다.
+ */
+var userCharts: List<UserChart> by mutableStateOf(emptyList())
+
+/** 기본 채보와 내 채보. 대결은 상대 기기에 내 채보가 없으므로 [CHART_OPTIONS]만 쓴다. */
+fun allChartOptions(): List<ChartOption> = CHART_OPTIONS + userCharts.map { it.option }
+
+/** 판정·그림에 쓰는 모든 자세(기본 자세 + 내 채보의 새 자세). */
+fun allPoses(): Map<String, TargetPose> = (TARGET_POSES + userCharts.flatMap { it.poses }).associateBy { it.id }
+
+/** [id]의 채보 선택지(내 채보 포함). 없으면 기본 채보다. */
+fun chartOption(id: String?): ChartOption = allChartOptions().firstOrNull { it.id == id } ?: CHART_OPTIONS.first()
 
 /**
  * 고른 채보와 무작위 seed. 대결 방에 [encode]한 값을 저장해 두 사람이 같은 채보를 만든다.

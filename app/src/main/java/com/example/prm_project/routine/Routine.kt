@@ -1,6 +1,6 @@
 package com.example.prm_project.routine
 
-import com.example.prm_project.judge.CHART_OPTIONS
+import com.example.prm_project.judge.allChartOptions
 import com.example.prm_project.judge.chartOption
 import kotlin.random.Random
 
@@ -23,13 +23,22 @@ data class Routine(
         const val NAME_MAX = 20
         const val MAX_STEPS = 10
 
+        /** 공유한 루틴 안의 내 채보는 채보 공유 코드로 적는다: "code:ABC234". */
+        const val CODE_PREFIX = "code:"
+
         /** 이름의 앞뒤 공백과 줄바꿈·탭을 없애고 길이를 자른다. 저장 형식이 줄과 탭으로 나뉘기 때문이다. */
         fun cleanName(name: String): String =
             name.replace(Regex("[\\t\\r\\n]"), " ").trim().take(NAME_MAX)
 
-        /** 쉼표로 이은 채보 id를 읽는다. 모르는 id는 버리고 [MAX_STEPS]개까지만 쓴다. */
+        /** 쉼표로 이은 채보 id를 읽는다. 모르는 id(이 기기에 없는 내 채보 포함)는 버리고 [MAX_STEPS]개까지만 쓴다. */
         fun parseCharts(text: String): List<String> =
-            text.split(',').filter { id -> CHART_OPTIONS.any { it.id == id } }.take(MAX_STEPS)
+            text.split(',').filter { id -> allChartOptions().any { it.id == id } }.take(MAX_STEPS)
+
+        /** 받은 루틴의 채보 목록. [parseCharts]에 더해 내 채보 자리인 "code:코드" 항목도 남긴다. */
+        fun parseSharedCharts(text: String): List<String> =
+            text.split(',').filter { id ->
+                allChartOptions().any { it.id == id } || (id.startsWith(CODE_PREFIX) && RoutineCodes.isValid(id.removePrefix(CODE_PREFIX)))
+            }.take(MAX_STEPS)
     }
 }
 

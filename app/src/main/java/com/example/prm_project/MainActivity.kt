@@ -44,7 +44,9 @@ import com.example.prm_project.judge.FramingHint
 import com.example.prm_project.judge.FramingStabilizer
 import com.example.prm_project.judge.judgeFraming
 import com.example.prm_project.judge.RealExerciseSession
-import com.example.prm_project.judge.TARGET_POSES
+import com.example.prm_project.judge.allPoses
+import com.example.prm_project.judge.userCharts
+import com.example.prm_project.data.UserChartStore
 import com.example.prm_project.model.CalibrationConfig
 import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ExerciseRecord
@@ -67,6 +69,8 @@ class MainActivity : ComponentActivity() {
         // 운동·대결 중에는 화면을 만지지 않으므로 기기 자동 꺼짐 시간이 짧으면 플레이 도중 화면이 꺼진다.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge()
+        // 루틴·이어 하던 운동이 내 채보를 찾을 수 있게 화면보다 먼저 읽는다(작은 환경설정 파일 하나).
+        userCharts = UserChartStore(this).load()
         setContent {
             val repository = remember {
                 RecordRepository(RecordDatabase.getInstance(applicationContext).exerciseRecordDao())
@@ -128,7 +132,7 @@ private fun CameraJudging(
     val camera = viewModel<CameraPoseHolder>()
     val factory = remember(camera, chart) {
         ExerciseViewModel.factory(chart) { scope, selected ->
-            RealExerciseSession(scope, camera.source.frames, selected, POSES, calibrate(camera.calibration))
+            RealExerciseSession(scope, camera.source.frames, selected, allPoses(), calibrate(camera.calibration))
                 .let { if (recordClip) camera.recordClip(it) else it }
         }
     }
@@ -146,8 +150,6 @@ private fun CameraJudging(
         PoseCameraView(camera.source.frames, it, analyzer = camera.source.analyzer)
     }
 }
-
-private val POSES = TARGET_POSES.associateBy { it.id }
 
 /** 운동 화면 하나가 쓰는 카메라 포즈 소스. 운동 목적지를 벗어나면 닫는다(카메라 자체는 [PoseCameraView]가 해제한다). */
 class CameraPoseHolder(application: Application) : AndroidViewModel(application) {
