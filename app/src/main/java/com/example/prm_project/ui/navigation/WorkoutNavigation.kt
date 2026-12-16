@@ -15,6 +15,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import com.example.prm_project.R
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,7 +56,7 @@ import com.example.prm_project.ui.routine.RoutineSection
 import com.example.prm_project.ui.routine.RoutineViewModel
 import java.util.UUID
 
-private const val SELECT_ROUTE = "select"
+private const val TITLE_ROUTE = "title"
 private const val EXERCISE_ROUTE = "exercise/{workoutId}/{chartId}"
 private const val ROUTINE_EDIT_ROUTE = "routine/new"
 
@@ -81,57 +87,29 @@ fun WorkoutNavigation(
     val startChart = { chartId: String, from: String ->
         val path = "${UUID.randomUUID()}/$chartId"
         activeWorkoutId = path
-        nav.navigate("exercise/$path") { popUpTo(from) { inclusive = true } }
+        // 운동 탭(home)은 남겨 두어야 운동을 마친 뒤 돌아올 곳이 있다. 결과 화면에서 다음 루틴으로 갈 때는 결과를 닫는다.
+        nav.navigate("exercise/$path") { popUpTo(from) { inclusive = from != "home" } }
     }
-    NavHost(nav, startDestination = "home", modifier = modifier) {
+    val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    Column(modifier) {
+    NavHost(nav, startDestination = TITLE_ROUTE, modifier = Modifier.weight(1f)) {
+        composable(TITLE_ROUTE) {
+            // 타이틀은 시작할 때 한 번만 보인다. 운동 탭으로 가면 이력에서 빼서 뒤로가기는 앱을 닫는다.
+            TitleScreen(onStart = { nav.navigate("home") { popUpTo(TITLE_ROUTE) { inclusive = true } } })
+        }
+        // 운동 탭: 채보·루틴 선택. 하단 바의 첫 탭이자 "홈"으로 돌아오는 곳이다.
         composable("home") {
             LaunchedEffect(Unit) {
                 activeWorkoutId?.let { nav.navigate("exercise/$it") { launchSingleTop = true } }
             }
-            Box(Modifier.fillMaxSize().padding(24.dp)) {
-                Text("POSE BEAT", Modifier.align(Alignment.TopStart), style = MaterialTheme.typography.headlineMedium)
-                TextButton(
-                    onClick = { nav.navigate("record") { launchSingleTop = true } },
-                    modifier = Modifier.align(Alignment.TopEnd),
-                    enabled = !state.saving,
-                ) { Text("기록") }
-                Column(
-                    Modifier.align(Alignment.Center).fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(40.dp),
-                ) {
-                    Button(
-                        onClick = {
-                            if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
-                                nav.navigate(SELECT_ROUTE) { launchSingleTop = true }
-                            }
-                        },
-                        modifier = Modifier.size(200.dp),
-                        enabled = !state.saving && !state.saveFailed,
-                        shape = CircleShape,
-                    ) { Text("운동 시작", style = MaterialTheme.typography.headlineSmall) }
-                    OutlinedButton(
-                        onClick = {
-                            if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
-                                nav.navigate(BATTLE_ROUTE) { launchSingleTop = true }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(0.7f).height(56.dp),
-                        enabled = !state.saving && !state.saveFailed,
-                    ) { Text("1:1 대결하기", style = MaterialTheme.typography.titleMedium) }
-                }
-            }
-        }
-        composable(SELECT_ROUTE) {
-            val atSelect = { nav.currentDestination?.route == SELECT_ROUTE && canStart() }
+            val atSelect = { nav.currentDestination?.route == "home" && canStart() }
             ChartSelectScreen(
                 onSelect = { chartId ->
                     if (atSelect()) {
                         routineId = null
-                        startChart(chartId, SELECT_ROUTE)
+                        startChart(chartId, "home")
                     }
                 },
-                onBack = home,
                 header = {
                     RoutineSection(
                         routines,
@@ -139,7 +117,7 @@ fun WorkoutNavigation(
                             if (atSelect()) {
                                 routineId = routine.id
                                 routineStep = 0
-                                startChart(routine.chartIds.first(), SELECT_ROUTE)
+                                startChart(routine.chartIds.first(), "home")
                             }
                         },
                         onCreate = { nav.navigate(ROUTINE_EDIT_ROUTE) { launchSingleTop = true } },
@@ -242,12 +220,40 @@ fun WorkoutNavigation(
         battleRoutes(nav, battle, state, repository, battleCamera, home)
         composable("record") {
             Column {
-                Row(Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = home) { Text("←", style = MaterialTheme.typography.titleLarge) }
-                    Text("운동 기록", style = MaterialTheme.typography.headlineSmall)
-                }
+                Text("운동 기록", Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineSmall)
                 Column(Modifier.weight(1f)) { records() }
             }
         }
     }
+    // 최상위 세 화면에서만 하단 바를 보인다. 운동·채보 선택·대결 플레이·결과에서는 숨겨 카메라 화면을 가리지 않는다.
+    if (route == "home" || route == BATTLE_ROUTE || route == "record") {
+        NavigationBar {
+            NavigationBarItem(
+                selected = route == "home",
+                onClick = home,
+                icon = { NavIcon(route == "home", R.drawable.ic_nav_workout_filled, R.drawable.ic_nav_workout) },
+                label = { Text("운동") },
+            )
+            NavigationBarItem(
+                selected = route == BATTLE_ROUTE,
+                onClick = { if (canStart()) nav.navigate(BATTLE_ROUTE) { popUpTo("home"); launchSingleTop = true } },
+                enabled = canStart(),
+                icon = { NavIcon(route == BATTLE_ROUTE, R.drawable.ic_nav_battle_filled, R.drawable.ic_nav_battle) },
+                label = { Text("대결") },
+            )
+            NavigationBarItem(
+                selected = route == "record",
+                onClick = { nav.navigate("record") { popUpTo("home"); launchSingleTop = true } },
+                enabled = !state.saving,
+                icon = { NavIcon(route == "record", R.drawable.ic_nav_record_filled, R.drawable.ic_nav_record) },
+                label = { Text("기록") },
+            )
+        }
+    }
+    }
 }
+
+/** 선택된 탭은 채운 아이콘, 나머지는 테두리 아이콘(Material 3 내비게이션 바). */
+@Composable
+private fun NavIcon(selected: Boolean, filled: Int, outlined: Int) =
+    Icon(painterResource(if (selected) filled else outlined), contentDescription = null)

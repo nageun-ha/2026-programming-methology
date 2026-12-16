@@ -27,7 +27,7 @@ import com.example.prm_project.ui.theme.Prm_projectTheme
 @Composable
 fun ChartSelectScreen(
     onSelect: (String) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     title: String = "무엇을 할까요?",
     backLabel: String = "홈",
@@ -40,7 +40,7 @@ fun ChartSelectScreen(
         Text(title, style = MaterialTheme.typography.headlineMedium)
         header()
         CHART_OPTIONS.forEach { option -> ChartCard(option) { onSelect(option.id) } }
-        TextButton(onClick = onBack) { Text(backLabel) }
+        if (onBack != null) TextButton(onClick = onBack) { Text(backLabel) }
     }
 }
 

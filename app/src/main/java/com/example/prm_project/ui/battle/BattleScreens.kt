@@ -55,10 +55,7 @@ fun BattleLobby(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onHome) { Text("←", style = MaterialTheme.typography.titleLarge) }
-            Text("대결하기", style = MaterialTheme.typography.headlineSmall)
-        }
+        Text("대결하기", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.weight(1f))
         // 친구와 하는 대결이 주 기능이라 방 만들기·들어가기를 같은 크기로 크게 둔다
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
