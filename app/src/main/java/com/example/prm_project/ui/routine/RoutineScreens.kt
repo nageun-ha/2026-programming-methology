@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -56,6 +57,7 @@ fun ColumnScope.RoutineSection(
 ) {
     var importing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     routines.routines.forEach { routine ->
         Card(onClick = { onStart(routine) }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
             Column(Modifier.padding(start = 20.dp, top = 16.dp, end = 8.dp, bottom = 4.dp)) {
@@ -63,6 +65,7 @@ fun ColumnScope.RoutineSection(
                 Text(routine.summary, style = MaterialTheme.typography.bodyMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${routine.chartIds.size}개 채보", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { renaming = routine.id }) { Text("이름") }
                     TextButton(onClick = { routines.share(routine) }, enabled = !routines.busy) { Text("공유") }
                     TextButton(onClick = { deleting = routine.id }) { Text("삭제") }
                 }
@@ -70,15 +73,25 @@ fun ColumnScope.RoutineSection(
         }
     }
     // 만들기 두 가지와 가져오기를 한 줄에 둔다. 코드 하나로 루틴과 채보를 모두 받는다.
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onCreate) { Text("루틴 만들기") }
-        OutlinedButton(onClick = onCreateChart) { Text("영상으로 만들기") }
-        OutlinedButton(onClick = { routines.clearMessage(); importing = true }, enabled = !routines.busy) { Text("코드로 가져오기") }
-        if (routines.busy) CircularProgressIndicator(Modifier.padding(4.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val pad = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+        @Composable
+        fun label(text: String) = Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge)
+        OutlinedButton(onClick = onCreate, Modifier.weight(1f), contentPadding = pad) { label("루틴 만들기") }
+        OutlinedButton(onClick = onCreateChart, Modifier.weight(1f), contentPadding = pad) { label("채보 만들기") }
+        OutlinedButton(
+            onClick = { routines.clearMessage(); importing = true },
+            Modifier.weight(1f),
+            enabled = !routines.busy,
+            contentPadding = pad,
+        ) { label(if (routines.busy) "받는 중" else "코드로 가져오기") }
     }
     routines.message?.takeIf { !importing }?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
     if (importing) ImportDialog(routines) { importing = false }
+    routines.find(renaming)?.let { routine ->
+        RenameDialog("루틴 이름 바꾸기", routine.name, Routine.NAME_MAX, onSave = { routines.rename(routine.id, it) }) { renaming = null }
+    }
     routines.shared?.let { routine -> SharedCodeDialog(routine) { routines.shared = null } }
     routines.find(deleting)?.let { routine ->
         AlertDialog(
@@ -197,4 +210,26 @@ private fun <T : Any> listSaver() = androidx.compose.runtime.saveable.listSaver<
 @Composable
 private fun RoutineEditPreview() = Prm_projectTheme {
     Surface { RoutineEditScreen(onSave = { _, _ -> }, onCancel = {}) }
+}
+
+/** 이름 바꾸기 창. 이미 공유한 항목은 이 기기의 이름만 바뀐다(받은 사람에게는 공유할 때 이름). */
+@Composable
+internal fun RenameDialog(title: String, current: String, maxLength: Int, onSave: (String) -> Unit, onClose: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(maxLength) },
+                label = { Text("${maxLength}자까지") },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name); onClose() }, enabled = name.isNotBlank() && name.trim() != current) { Text("바꾸기") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("취소") } },
+    )
 }

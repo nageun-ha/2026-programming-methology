@@ -54,12 +54,14 @@ import com.example.prm_project.judge.userCharts
 import com.example.prm_project.model.ChartItem
 import com.example.prm_project.routine.RoutineCodes
 import com.example.prm_project.ui.exercise.drawPoseStick
+import com.example.prm_project.ui.routine.RenameDialog
 
 /** 채보 선택 화면의 "내 채보" 묶음. 카드를 누르면 [onStart]로 운동, 공유·삭제, 영상으로 만들기, 코드로 가져오기. */
 @Composable
 fun ColumnScope.UserChartSection(charts: UserChartViewModel, onStart: (String) -> Unit, onCreate: () -> Unit) {
     var importing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     if (userCharts.isNotEmpty()) Text("내 채보", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
     userCharts.forEach { chart ->
         Card(onClick = { onStart(chart.id) }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
@@ -68,6 +70,7 @@ fun ColumnScope.UserChartSection(charts: UserChartViewModel, onStart: (String) -
                 PoseStrip(chart, small = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(summary(chart), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { renaming = chart.id }) { Text("이름") }
                     TextButton(onClick = { charts.share(chart) }, enabled = !charts.busy) { Text("공유") }
                     TextButton(onClick = { deleting = chart.id }) { Text("삭제") }
                 }
@@ -79,6 +82,9 @@ fun ColumnScope.UserChartSection(charts: UserChartViewModel, onStart: (String) -
     charts.message?.takeIf { !importing }?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
     if (importing) ImportChartDialog(charts) { importing = false }
+    userCharts.firstOrNull { it.id == renaming }?.let { chart ->
+        RenameDialog("채보 이름 바꾸기", chart.name, UserChartCodec.NAME_MAX, onSave = { charts.rename(chart.id, it) }) { renaming = null }
+    }
     charts.shared?.let { chart -> SharedChartDialog(chart) { charts.shared = null } }
     userCharts.firstOrNull { it.id == deleting }?.let { chart ->
         AlertDialog(
@@ -102,7 +108,7 @@ fun ChartCreateScreen(charts: UserChartViewModel, onDone: () -> Unit, modifier: 
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("영상으로 채보 만들기", style = MaterialTheme.typography.headlineMedium)
+        Text("채보 만들기", style = MaterialTheme.typography.headlineMedium)
         val progress = charts.progress
         val preview = charts.preview
         when {
