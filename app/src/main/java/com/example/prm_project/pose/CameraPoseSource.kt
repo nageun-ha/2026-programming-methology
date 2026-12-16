@@ -54,6 +54,9 @@ class CameraPoseSource(
     @Volatile private var lastFrame: PoseFrame? = null
     private var lastTimestampMs = -1L
 
+    /** 분석 스레드에서 똑바로 돌린(거울 반전 전) 카메라 프레임을 받는다. 클립 녹화에 쓴다. */
+    @Volatile var onCameraFrame: ((Bitmap) -> Unit)? = null
+
     private val landmarker = PoseLandmarker.createFromOptions(
         context,
         PoseLandmarker.PoseLandmarkerOptions.builder()
@@ -71,6 +74,7 @@ class CameraPoseSource(
         val bitmap = proxy.use { it.toBitmap().rotated(it.imageInfo.rotationDegrees) }
         if (closed.get() || timestampMs <= lastTimestampMs) return@Analyzer // MediaPipe는 시각이 늘어나야 한다
         lastTimestampMs = timestampMs
+        onCameraFrame?.invoke(bitmap)
         try {
             landmarker.detectAsync(BitmapImageBuilder(bitmap).build(), timestampMs)
         } catch (error: RuntimeException) {

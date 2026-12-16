@@ -14,35 +14,69 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.prm_project.data.RecordRepository
+import com.example.prm_project.judge.chartOption
+import com.example.prm_project.model.Chart
 import com.example.prm_project.model.ExerciseRecord
+import com.example.prm_project.ui.exercise.ChartSelectScreen
+import com.example.prm_project.ui.battle.BATTLE_ROUTE
+import com.example.prm_project.ui.battle.BattleCameraContent
+import com.example.prm_project.ui.battle.BattleViewModel
+import com.example.prm_project.ui.battle.battleRoutes
+import com.example.prm_project.ui.result.ClipActions
 import com.example.prm_project.ui.result.ExerciseResultScreen
+import com.example.prm_project.ui.routine.RoutineEditScreen
+import com.example.prm_project.ui.routine.RoutineSection
+import com.example.prm_project.ui.routine.RoutineViewModel
 import java.util.UUID
 
-private const val EXERCISE_ROUTE = "exercise/{workoutId}"
+private const val SELECT_ROUTE = "select"
+private const val EXERCISE_ROUTE = "exercise/{workoutId}/{chartId}"
+private const val ROUTINE_EDIT_ROUTE = "routine/new"
 
-/** 홈, 운동, 결과, 기록 화면을 연결한다. 운동과 기록 화면은 호출자가 제공한다. */
+/**
+ * 홈, 채보 선택, 운동, 결과, 기록, 대결 화면을 연결한다. 운동, 기록, 대결 카메라 화면은 호출자가 제공한다.
+ * [exercise]는 고른 채보로 운동한다. 무작위 채보는 운동 ID로 섞어 화면을 돌려도 같은 채보가 된다.
+ */
 @Composable
 fun WorkoutNavigation(
     repository: RecordRepository,
-    exercise: @Composable ((ExerciseRecord) -> Unit, () -> Unit, Boolean) -> Unit,
+    exercise: @Composable (Chart, (ExerciseRecord) -> Unit, () -> Unit, Boolean) -> Unit,
     records: @Composable () -> Unit,
+    battleCamera: BattleCameraContent,
     modifier: Modifier = Modifier,
     state: WorkoutNavigationState = viewModel(),
+    battle: BattleViewModel = viewModel(),
+    routines: RoutineViewModel = viewModel(factory = RoutineViewModel.factory(LocalContext.current.applicationContext)),
 ) {
     val nav = rememberNavController()
+    // 진행 중인 운동의 "운동ID/채보ID". 홈에 돌아오면 이 운동으로 다시 들어간다.
     var activeWorkoutId by rememberSaveable { mutableStateOf<String?>(null) }
-    val home = { nav.popBackStack("home", inclusive = false); Unit }
+    // 하고 있는 루틴의 id와 지금 몇 번째 채보인지. 루틴을 하지 않으면 null이다.
+    var routineId by rememberSaveable { mutableStateOf<String?>(null) }
+    var routineStep by rememberSaveable { mutableIntStateOf(0) }
+    val home = { routineId = null; nav.popBackStack("home", inclusive = false); Unit }
+    val canStart = { !state.saving && !state.saveFailed }
+    /** [from] 화면을 닫고 [chartId] 채보로 새 운동을 시작한다. */
+    val startChart = { chartId: String, from: String ->
+        val path = "${UUID.randomUUID()}/$chartId"
+        activeWorkoutId = path
+        nav.navigate("exercise/$path") { popUpTo(from) { inclusive = true } }
+    }
     NavHost(nav, startDestination = "home", modifier = modifier) {
         composable("home") {
             LaunchedEffect(Unit) {
@@ -53,22 +87,62 @@ fun WorkoutNavigation(
                 Button(
                     onClick = {
                         if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
-                            val workoutId = UUID.randomUUID().toString()
-                            activeWorkoutId = workoutId
-                            nav.navigate("exercise/$workoutId") { launchSingleTop = true }
+                            nav.navigate(SELECT_ROUTE) { launchSingleTop = true }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !state.saving && !state.saveFailed,
                 ) { Text("운동 시작") }
+                Button(
+                    onClick = {
+                        if (nav.currentDestination?.route == "home" && !state.saving && !state.saveFailed) {
+                            nav.navigate(BATTLE_ROUTE) { launchSingleTop = true }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.saving && !state.saveFailed,
+                ) { Text("대결하기") }
                 TextButton(
                     onClick = { nav.navigate("record") { launchSingleTop = true } },
                     enabled = !state.saving,
                 ) { Text("운동 기록") }
             }
         }
+        composable(SELECT_ROUTE) {
+            val atSelect = { nav.currentDestination?.route == SELECT_ROUTE && canStart() }
+            ChartSelectScreen(
+                onSelect = { chartId ->
+                    if (atSelect()) {
+                        routineId = null
+                        startChart(chartId, SELECT_ROUTE)
+                    }
+                },
+                onBack = home,
+                header = {
+                    RoutineSection(
+                        routines,
+                        onStart = { routine ->
+                            if (atSelect()) {
+                                routineId = routine.id
+                                routineStep = 0
+                                startChart(routine.chartIds.first(), SELECT_ROUTE)
+                            }
+                        },
+                        onCreate = { nav.navigate(ROUTINE_EDIT_ROUTE) { launchSingleTop = true } },
+                    )
+                },
+            )
+        }
+        composable(ROUTINE_EDIT_ROUTE) {
+            RoutineEditScreen(
+                onSave = { name, steps -> routines.add(name, steps); nav.popBackStack() },
+                onCancel = { nav.popBackStack() },
+            )
+        }
         composable(EXERCISE_ROUTE) { entry ->
             val workoutId = checkNotNull(entry.arguments?.getString("workoutId"))
+            val chartId = entry.arguments?.getString("chartId")
+            val chart = remember(workoutId, chartId) { chartOption(chartId).build(workoutId.hashCode().toLong()) }
             val ready = produceState(false, entry, state, repository) {
                 state.start(workoutId, repository)
                 value = true
@@ -111,6 +185,7 @@ fun WorkoutNavigation(
                 }
                 if (!state.saveFailed && !state.saving && state.result == null) Column(Modifier.weight(1f)) {
                     exercise(
+                        chart,
                         { record -> state.finish(workoutId, record) },
                         { confirmDiscard = true },
                         confirmDiscard,
@@ -118,20 +193,39 @@ fun WorkoutNavigation(
                 }
             }
         }
-        composable("result") {
+        composable("result") { entry ->
             val record = state.result
             if (record == null) {
-                LaunchedEffect(Unit) { home() }
+                // 루틴의 다음 운동으로 넘어가며 결과가 지워질 때는 이미 떠나는 화면이라 홈으로 보내지 않는다.
+                LaunchedEffect(Unit) { if (nav.currentBackStackEntry === entry) home() }
             } else {
                 Column {
                     ExerciseResultScreen(record, Modifier.weight(1f))
+                    routines.find(routineId)?.let { routine ->
+                        val next = routine.chartIds.getOrNull(routineStep + 1)
+                        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (next == null) "'${routine.name}' 루틴을 모두 마쳤어요"
+                                else "'${routine.name}' ${routineStep + 1}/${routine.chartIds.size} 완료",
+                                Modifier.weight(1f),
+                            )
+                            if (next != null) Button(onClick = {
+                                if (nav.currentDestination?.route == "result" && canStart()) {
+                                    routineStep += 1
+                                    startChart(next, "result")
+                                }
+                            }) { Text("다음: ${chartOption(next).title}") }
+                        }
+                    }
                     Row {
                         TextButton(onClick = { nav.navigate("record") }) { Text("운동 기록") }
                         TextButton(onClick = home) { Text("홈") }
+                        ClipActions()
                     }
                 }
             }
         }
+        battleRoutes(nav, battle, state, repository, battleCamera, home)
         composable("record") {
             Column {
                 Column(Modifier.weight(1f)) { records() }

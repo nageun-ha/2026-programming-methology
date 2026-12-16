@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "787977579278",
+    "firebase_url": "https://pose-beat-f685f-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "pose-beat-f685f",
+    "storage_bucket": "pose-beat-f685f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:787977579278:android:957a66634738da7498855f",
+        "android_client_info": {
+          "package_name": "com.example.prm_project"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC0Mkx537KWKyHVQwn2eUbYLcAIg-7nN0c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

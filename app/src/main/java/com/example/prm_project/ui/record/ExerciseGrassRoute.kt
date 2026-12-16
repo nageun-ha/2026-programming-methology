@@ -55,6 +55,7 @@ fun ExerciseGrassRoute(
             Column(modifier.verticalScroll(rememberScrollState())) {
                 ExerciseGrassScreen(from, today, dailyLevels(records, from, today))
                 MonthlyBarsScreen(month, monthlyBars(records, month))
+                SavedClipsSection()
             }
         }
     }

@@ -25,14 +25,26 @@ import com.example.prm_project.judge.FakeExerciseSession
 import com.example.prm_project.judge.FramingHint
 import com.example.prm_project.judge.TARGET_POSES
 import com.example.prm_project.model.*
+import com.example.prm_project.pose.FakePoseSource
 import com.example.prm_project.ui.theme.LocalGradeColors
 import com.example.prm_project.ui.theme.Prm_projectTheme
 import java.util.UUID
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * 운동 화면. 위 45% 카메라 슬롯(#19), 아래 55% 채보 영역(#30)으로 나눈다 (#90).
  * [sessionKey]는 회전 시 유지되고 화면 재진입 시 새로 발급되어 종료된 ViewModel 재사용을 막는다.
+ *
+ * 대결에서 쓰는 인자(기본값이면 혼자 운동하기와 같다):
+ * - [onReady]: 카운트다운이 끝났을 때 부른다. null이면 바로 운동을 시작한다.
+ * - [readyWaitingMessage]: 있으면 카운트다운을 세지 않고 준비 화면에 이 문구를 보여 준다.
+ * - [onStopPlaying]: 운동 중 종료 버튼. null이면 바로 운동을 끝낸다.
+ * - [hud]: 채보 영역 아래쪽에 겹쳐 그린다.
+ * - [showCombo]: false면 [ExerciseState.combo] 표시를 숨긴다.
+ *
+ * [poseFrames]가 있으면 채보를 위로 올리고 모범 자세 위에 내 자세를 겹쳐 보여 준다([PoseComparePanel]).
  */
 @Composable
 fun ExerciseScreen(
@@ -46,13 +58,21 @@ fun ExerciseScreen(
     framingHint: FramingHint = FramingHint.OK,
     readyDurationMs: Long = DEFAULT_READY_MS,
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
+    onReady: (() -> Unit)? = null,
+    readyWaitingMessage: String? = null,
+    onStopPlaying: (() -> Unit)? = null,
+    hud: @Composable (Modifier) -> Unit = {},
+    showCombo: Boolean = true,
+    poseFrames: Flow<PoseFrame>? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestHint by rememberUpdatedState(framingHint)
+    val latestOnReady by rememberUpdatedState(onReady)
     var readyRemainingMs by rememberSaveable(sessionKey) { mutableLongStateOf(readyDurationMs) }
     LaunchedEffect(viewModel, state.phase, exitConfirmationVisible) {
         if (state.phase != ExercisePhase.READY || exitConfirmationVisible) return@LaunchedEffect
+        if (readyWaitingMessage != null) return@LaunchedEffect
         // 프로세스가 종료된 뒤 새 ViewModel로 복원되면 저장된 남은 시간이 0일 수 있으니 준비를 다시 한다.
         if (readyRemainingMs <= 0L) readyRemainingMs = readyDurationMs
         var prev = withFrameMillis { it }
@@ -61,7 +81,7 @@ fun ExerciseScreen(
             readyRemainingMs = advanceReadyMs(readyRemainingMs, now - prev, latestHint)
             prev = now
         }
-        viewModel.start()
+        latestOnReady?.invoke() ?: viewModel.start()
     }
     LaunchedEffect(viewModel) { viewModel.finished.collect { latestOnFinished(it) } }
     BackgroundMusic(playing = state.phase == ExercisePhase.PLAYING || state.phase == ExercisePhase.REST)
@@ -70,11 +90,17 @@ fun ExerciseScreen(
         chart = viewModel.chart,
         state = state,
         progress = beatProgress(state, viewModel.totalBeats),
-        onStop = { if (state.phase == ExercisePhase.READY) onCancelReady() else viewModel.finish() },
+        onStop = {
+            if (state.phase == ExercisePhase.READY) onCancelReady() else onStopPlaying?.invoke() ?: viewModel.finish()
+        },
         modifier = modifier,
         framingHint = framingHint,
         readyRemainingMs = readyRemainingMs,
         cameraContent = cameraContent,
+        readyWaitingMessage = readyWaitingMessage,
+        hud = hud,
+        showCombo = showCombo,
+        poseFrames = poseFrames,
     )
 }
 
@@ -95,6 +121,10 @@ fun ExerciseLayout(
     framingHint: FramingHint = FramingHint.OK,
     readyRemainingMs: Long = DEFAULT_READY_MS,
     cameraContent: @Composable (Modifier) -> Unit = { CameraPlaceholder(it) },
+    readyWaitingMessage: String? = null,
+    hud: @Composable (Modifier) -> Unit = {},
+    showCombo: Boolean = true,
+    poseFrames: Flow<PoseFrame>? = null,
 ) {
     val poseMap = remember { TARGET_POSES.associateBy { it.id } }
     val isRest = state.phase == ExercisePhase.REST
@@ -102,25 +132,40 @@ fun ExerciseLayout(
         Box(Modifier.fillMaxWidth().weight(0.45f)) {
             cameraContent(Modifier.fillMaxSize())
             if (isRest) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.22f)))
-            if (state.phase == ExercisePhase.READY) ReadyOverlay(readyRemainingMs, framingHint)
+            if (state.phase == ExercisePhase.READY) ReadyOverlay(readyRemainingMs, framingHint, message = readyWaitingMessage)
             TopBar(progress, isRest, onStop, Modifier.align(Alignment.TopCenter))
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-        Box(Modifier.fillMaxWidth().weight(0.55f)) {
-            ChartLane(
-                chart = chart,
-                state = state,
-                modifier = Modifier.fillMaxSize(),
-                poseBones = { id -> poseMap[id]?.boneDirections },
-            )
-            BeatGradeHeader(chart, state, Modifier.align(Alignment.TopCenter))
+        Column(Modifier.fillMaxWidth().weight(0.55f)) {
+            // 자세 비교가 있으면 채보는 위 30%로 올리고, 아래 70%에 모범 자세와 내 자세를 겹쳐 그린다.
+            Box(Modifier.fillMaxWidth().weight(if (poseFrames == null) 1f else 0.3f)) {
+                ChartLane(
+                    chart = chart,
+                    state = state,
+                    modifier = Modifier.fillMaxSize(),
+                    poseBones = { id -> poseMap[id]?.boneDirections },
+                )
+                if (poseFrames == null) {
+                    BeatGradeHeader(chart, state, Modifier.align(Alignment.TopCenter), showCombo)
+                    hud(Modifier.align(Alignment.BottomCenter))
+                }
+            }
+            if (poseFrames != null) Column(Modifier.fillMaxWidth().weight(0.7f).background(MaterialTheme.colorScheme.surface)) {
+                val (poseId, now) = comparePose(chart, state) ?: (null to false)
+                val bones = poseId?.let { poseMap[it]?.boneDirections ?: defaultBones(it) }
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    PoseComparePanel(poseFrames, bones, now, Modifier.fillMaxSize())
+                    BeatGradeHeader(chart, state, Modifier.align(Alignment.TopCenter), showCombo)
+                }
+                hud(Modifier)
+            }
         }
     }
 }
 
 /** 휴식 중에는 판정 등급보다 남은 휴식 박자를 우선 표시한다. */
 @Composable
-private fun BeatGradeHeader(chart: Chart, state: ExerciseState, modifier: Modifier = Modifier) {
+private fun BeatGradeHeader(chart: Chart, state: ExerciseState, modifier: Modifier = Modifier, showCombo: Boolean = true) {
     val segments = remember(chart.items) { groupSegments(chart.items) }
     val rest = remember(segments, state) { restStatusOf(segments, state) }
     val inSession = state.phase != ExercisePhase.READY && state.phase != ExercisePhase.FINISHED
@@ -183,7 +228,7 @@ private fun BeatGradeHeader(chart: Chart, state: ExerciseState, modifier: Modifi
         } else {
             Spacer(Modifier)
         }
-        if (inSession && state.combo > 0) {
+        if (showCombo && inSession && state.combo > 0) {
             Text(
                 text = "${state.combo} COMBO",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -222,7 +267,7 @@ private fun TopBar(progress: Float, isRest: Boolean, onStop: () -> Unit, modifie
 }
 
 @Composable
-private fun CameraPlaceholder(modifier: Modifier = Modifier) {
+internal fun CameraPlaceholder(modifier: Modifier = Modifier) {
     Box(modifier.background(Color(0xFF3A3A3C)), contentAlignment = Alignment.Center) {
         Text("Camera (#19)", color = Color(0xFF8E8E93))
     }
@@ -240,7 +285,8 @@ private val PreviewState = ExerciseState.INITIAL.copy(
 @Preview(name = "Light", widthDp = 360, heightDp = 780)
 @Composable
 private fun ExerciseLightPreview() = Prm_projectTheme(darkTheme = false) {
-    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {})
+    val frames = flowOf(FakePoseSource().frameAt(2500))
+    ExerciseLayout(FakeExerciseSession.DEFAULT_CHART, PreviewState, beatProgress(PreviewState, 11), onStop = {}, poseFrames = frames)
 }
 
 @Preview(name = "Dark", widthDp = 360, heightDp = 780)
